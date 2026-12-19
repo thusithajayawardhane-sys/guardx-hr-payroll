@@ -8,46 +8,146 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
-.card{width:100%;max-width:420px;background:#1c293a;padding:30px;border-radius:18px;box-shadow:0 10px 35px #0006}
-.logo{font-size:28px;font-weight:bold;color:#39d5a0}
-h2{margin-bottom:8px}
-p{color:#aab8c9}
-input{width:100%;padding:15px;margin:9px 0;background:#101827;color:white;border:1px solid #40516a;border-radius:9px;font-size:16px}
-button{width:100%;padding:15px;background:#13a879;color:white;border:0;border-radius:9px;font-size:16px;font-weight:bold;margin-top:12px}
-#message{color:#ffb6a9;font-size:14px}
+body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;padding:20px}
+.card{max-width:650px;margin:30px auto;background:#1c293a;padding:25px;border-radius:18px}
+h1{color:#39d5a0}
+input,button{width:100%;padding:15px;margin:9px 0;border-radius:9px;font-size:16px}
+input{background:#101827;color:white;border:1px solid #40516a}
+button{background:#13a879;color:white;border:0;font-weight:bold}
+button.secondary{background:#40516a}
+.panel{background:#26364b;padding:18px;border-radius:12px;margin-top:18px}
+.hidden{display:none}
+#message{color:#39d5a0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <div class="card">
-<div class="logo">GUARDX</div>
+<h1>GUARDX</h1>
 <h2>HR PAYROLL</h2>
-<p>Company Login Portal</p>
-<form id="loginForm">
-<input id="username" placeholder="Admin Email" required>
-<input id="password" type="password" placeholder="Password" required>
-<button type="submit">LOGIN</button>
-</form>
+
+<div id="login">
+<p>Admin Login Portal</p>
+<input id="email" type="email" placeholder="Admin Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+</div>
+
+<div id="dashboard" class="hidden">
+<h2>Super Admin Dashboard</h2>
+<p id="welcome"></p>
+
+<div class="panel">
+<h3>Register New Company</h3>
+<input id="company" placeholder="Company Name">
+<input id="username" placeholder="Company Username">
+<input id="newpassword" type="password" placeholder="Company Password (8+ characters)">
+<button onclick="createCompany()">CREATE COMPANY</button>
+</div>
+
+<div class="panel">
+<h3>HR Payroll Management</h3>
+<p>Employee Management</p>
+<p>Attendance & CSV Upload</p>
+<p>Salary & Payroll</p>
+<p>Monthly Reports</p>
+<p>Excel / PDF Reports</p>
+<p>More modules will be added next.</p>
+</div>
+
+<button class="secondary" onclick="logout()">LOGOUT</button>
+</div>
+
 <p id="message"></p>
 </div>
+
 <script>
+const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY";
+
 const db = window.supabase.createClient(
-'https://runxmgjbyrqdindrwmmt.supabase.co',
-'sb_publishable_cjN6M2HElLPdB1QIajsMHg_IKRuOoVz'
+ SUPABASE_URL,
+ SUPABASE_KEY
 );
-document.getElementById('loginForm').addEventListener('submit',async e=>{
-e.preventDefault();
-const email=document.getElementById('username').value.trim();
-const password=document.getElementById('password').value;
-const message=document.getElementById('message');
-message.textContent='Signing in...';
-const {error}=await db.auth.signInWithPassword({
-email:email,
-password:password
-});
-if(error){message.textContent='Login failed. Check username and password.';return;}
-message.style.color='#39d5a0';
-message.textContent='Login successful. Dashboard setup is next.';
+
+const msg = document.getElementById("message");
+
+async function login(){
+ msg.textContent="Logging in...";
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+
+ const {data,error}=await db.auth.signInWithPassword({
+  email:email,
+  password:password
+ });
+
+ if(error){
+  msg.textContent=error.message;
+  return;
+ }
+
+ showDashboard(data.user);
+}
+
+function showDashboard(user){
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("dashboard").classList.remove("hidden");
+ document.getElementById("welcome").textContent=
+  "Welcome, "+user.email;
+ msg.textContent="Login successful.";
+}
+
+async function createCompany(){
+ const company_name=document.getElementById("company").value.trim();
+ const username=document.getElementById("username").value.trim();
+ const password=document.getElementById("newpassword").value;
+
+ if(!company_name || !username || password.length<8){
+  msg.textContent="Enter company name, username and 8-character password.";
+  return;
+ }
+
+ msg.textContent="Creating company...";
+
+ const {data,error}=await db.functions.invoke(
+  "create-company-user-",
+  {
+   body:{
+    company_name:company_name,
+    username:username,
+    password:password
+   }
+  }
+ );
+
+ if(error){
+  msg.textContent="Error: "+error.message;
+  return;
+ }
+
+ if(data && data.error){
+  msg.textContent="Error: "+data.error;
+  return;
+ }
+
+ msg.textContent="Company created successfully!";
+
+ document.getElementById("company").value="";
+ document.getElementById("username").value="";
+ document.getElementById("newpassword").value="";
+}
+
+async function logout(){
+ await db.auth.signOut();
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("login").classList.remove("hidden");
+ msg.textContent="Logged out.";
+}
+
+db.auth.getSession().then(({data})=>{
+ if(data.session){
+  showDashboard(data.session.user);
+ }
 });
 </script>
 </body>
