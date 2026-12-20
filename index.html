@@ -1047,7 +1047,11 @@ y += 12;
       ["Total Deductions", emp.totalDeductions],
       ["Net Salary", emp.net]
     ];
-
+doc.setFontSize(11);
+doc.text("Description", 20, y);
+doc.text("Amount (LKR)", 140, y);
+y += 8;
+doc.setFontSize(10);
     details.forEach(([label, value]) => {
   doc.rect(15, y - 6, 180, 10);
   doc.line(135, y - 6, 135, y + 4);
