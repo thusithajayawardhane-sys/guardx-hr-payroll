@@ -710,6 +710,58 @@ async function uploadAttendance() {
   }
 }
 
+async function saveManualAttendance() {
+  const employeeId = document.getElementById("manualEmployee").value;
+  const date = document.getElementById("manualDate").value;
+  const checkIn = document.getElementById("manualCheckIn").value;
+  const checkOut = document.getElementById("manualCheckOut").value;
+
+  const result = document.getElementById("manualAttendanceResult");
+
+  if (!employeeId || !date || !checkIn) {
+    result.textContent = "Please select employee, date and check-in time.";
+    return;
+  }
+
+  try {
+    const { data: existing, error: findError } = await db
+      .from("attendance")
+      .select("id")
+      .eq("employee_id", employeeId)
+      .eq("attendance_date", date)
+      .maybeSingle();
+
+    if (findError) throw findError;
+
+    const attendanceData = {
+      employee_id: employeeId,
+      attendance_date: date,
+      check_in: checkIn,
+      check_out: checkOut || null
+    };
+
+    let error;
+
+    if (existing) {
+      ({ error } = await db
+        .from("attendance")
+        .update(attendanceData)
+        .eq("id", existing.id));
+    } else {
+      ({ error } = await db
+        .from("attendance")
+        .insert(attendanceData));
+    }
+
+    if (error) throw error;
+
+    result.textContent = "Attendance Saved Successfully!";
+
+  } catch (error) {
+    result.textContent = "Error: " + error.message;
+  }
+}
+
 </script>
 </body>
 
