@@ -412,21 +412,32 @@ async function loadEmployees(){
     return;
   }
 
-  data.forEach(emp=>{
-    const item = document.createElement("div");
-    item.className = "panel";
+  data.forEach(emp => {
+  const item = document.createElement("div");
+  item.className = "panel";
 
-    const details = document.createElement("p");
-    details.textContent =
-      "Employee No: " + emp.employee_no +
-      " | Name: " + emp.full_name +
-      " | EPF: " + (emp.epf_number || "-") +
-      " | Salary: " + emp.basic_salary;
+  const details = document.createElement("p");
+  details.textContent =
+    "Employee No: " + emp.employee_no +
+    " | Name: " + emp.full_name +
+    " | EPF: " + (emp.epf_number || "-") +
+    " | Salary: " + emp.basic_salary;
 
-    item.appendChild(details);
-    list.appendChild(item);
-  });
-}
+  const editBtn = document.createElement("button");
+  editBtn.textContent = "EDIT";
+  editBtn.onclick = () => editEmployee(emp.id);
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.textContent = "DELETE";
+  deleteBtn.className = "secondary";
+  deleteBtn.onclick = () => deleteEmployee(emp.id);
+
+  item.appendChild(details);
+  item.appendChild(editBtn);
+  item.appendChild(deleteBtn);
+
+  list.appendChild(item);
+});
 
 </script>
 </body>
