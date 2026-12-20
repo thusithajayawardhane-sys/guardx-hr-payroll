@@ -800,7 +800,7 @@ async function saveManualAttendance() {
   } catch (error) {
     result.textContent = "Error: " + error.message;
   }
-}
+}let payrollRows = [];
 async function calculatePayroll() {
   const result = document.getElementById("payrollResult");
   const month = document.getElementById("payrollMonth").value;
