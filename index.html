@@ -995,7 +995,7 @@ payrollRows.forEach((emp, index) => {
   const sheetName = ("Employee" + (index + 1)).substring(0, 31);
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
 });
-  XLSX.utils.book_append_sheet(wb, ws, "Payroll");
+  
 
   XLSX.writeFile(wb, "GuardX_Payroll.xlsx");
 }
