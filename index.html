@@ -307,6 +307,73 @@ restoreSession();
   msg.textContent = JSON.stringify(data, null, 2);
 }
 
+async function addEmployee(){
+
+  const empNo = document.getElementById("empNo").value.trim();
+  const empName = document.getElementById("empName").value.trim();
+  const epfNo = document.getElementById("epfNo").value.trim();
+  const nic = document.getElementById("nic").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const designation = document.getElementById("designation").value.trim();
+  const joinedDate = document.getElementById("joinedDate").value;
+  const salary = document.getElementById("salary").value;
+
+  if(!empNo || !empName){
+    msg.textContent = "Employee Number and Name required";
+    return;
+  }
+
+  const {data:userData,error:userError} = await db.auth.getUser();
+
+  if(userError || !userData.user){
+    msg.textContent = "Login required";
+    return;
+  }
+
+  const {data:company,error:companyError} = await db
+    .from("companies")
+    .select("id")
+    .eq("auth_user_id",userData.user.id)
+    .eq("is_active",true)
+    .maybeSingle();
+
+  if(companyError || !company){
+    msg.textContent = companyError?.message || "Company not found";
+    return;
+  }
+
+  const {data,error} = await db
+    .from("employees")
+    .insert({
+      company_id: company.id,
+      employee_no: empNo,
+      full_name: empName,
+      epf_number: epfNo,
+      nic: nic,
+      phone: phone,
+      designation: designation,
+      joined_date: joinedDate || null,
+      basic_salary: salary ? Number(salary) : 0
+    });
+
+  if(error){
+    msg.textContent = "Save Error: " + error.message;
+    return;
+  }
+
+  msg.textContent = "Employee Saved Successfully!";
+
+  document.getElementById("empNo").value = "";
+  document.getElementById("empName").value = "";
+  document.getElementById("epfNo").value = "";
+  document.getElementById("nic").value = "";
+  document.getElementById("phone").value = "";
+  document.getElementById("designation").value = "";
+  document.getElementById("joinedDate").value = "";
+  document.getElementById("salary").value = "";
+
+}
+
 </script>
 </body>
 
