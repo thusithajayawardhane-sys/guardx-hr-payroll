@@ -483,7 +483,19 @@ async function loadEmployees(){
   }
 
   const list = document.getElementById("employeeList");
+const employeeSelect = document.getElementById("manualEmployee");
 
+if (employeeSelect) {
+    employeeSelect.innerHTML =
+        '<option value="">Select Employee</option>';
+
+    data.forEach(emp => {
+        const option = document.createElement("option");
+        option.value = emp.id;
+        option.textContent = emp.employee_no + " - " + emp.full_name;
+        employeeSelect.appendChild(option);
+    });
+}
   list.innerHTML = "";
 
   if(!data.length){
