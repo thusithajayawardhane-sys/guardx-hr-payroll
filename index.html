@@ -84,18 +84,37 @@ button.secondary{background:#40516a}
 
 <div class="panel">
 <h3>Attendance Management</h3>
-<p>Attendance & CSV Upload</p>
+
+<label>Upload Hikvision Attendance CSV</label>
+<input type="file" id="attendanceFile" accept=".csv">
+
+<button onclick="uploadAttendance()">UPLOAD ATTENDANCE</button>
+
+<div id="attendanceResult"></div>
 </div>
 
 <div class="panel">
 <h3>Salary & Payroll</h3>
-<p>Employee Salary Management</p>
+
+<input type="month" id="payrollMonth">
+
+<button onclick="calculatePayroll()">CALCULATE PAYROLL</button>
+
+<div id="payrollResult"></div>
 </div>
 
 <div class="panel">
 <h3>Monthly Reports</h3>
-<p>Excel / PDF Reports</p>
+
+<input type="month" id="reportMonth">
+
+<button onclick="downloadExcel()">DOWNLOAD EXCEL</button>
+<button onclick="downloadPDF()">DOWNLOAD PDF</button>
+
+<div id="reportResult"></div>
 </div>
+
+
 
 <button class="secondary" onclick="logout()">LOGOUT</button>
 
