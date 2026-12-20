@@ -307,6 +307,7 @@ restoreSession();
   msg.textContent = JSON.stringify(data, null, 2);
 }
 
+
 async function addEmployee(){
 
   const empNo = document.getElementById("empNo").value.trim();
@@ -338,30 +339,63 @@ async function addEmployee(){
     .maybeSingle();
 
   if(companyError || !company){
-    msg.textContent = companyError?.message || "Company not found";
+    msg.textContent = "Company not found";
     return;
   }
 
-  const {data,error} = await db
+  const {data:duplicates,error:duplicateError} = await db
     .from("employees")
-    .insert({
-      company_id: company.id,
-      employee_no: empNo,
-      full_name: empName,
-      epf_number: epfNo,
-      nic: nic,
-      phone: phone,
-      designation: designation,
-      joined_date: joinedDate || null,
-      basic_salary: salary ? Number(salary) : 0
-    });
+    .select("id")
+    .eq("company_id",company.id)
+    .eq("employee_no",empNo)
+    .limit(2);
 
-  if(error){
-    msg.textContent = "Save Error: " + error.message;
+  if(duplicateError){
+    msg.textContent = duplicateError.message;
     return;
   }
 
-  msg.textContent = "Employee Saved Successfully!";
+  if(duplicates.some(emp => emp.id !== editingEmployeeId)){
+    msg.textContent = "Employee Number already exists!";
+    return;
+  }
+
+  const employeeData = {
+    company_id: company.id,
+    employee_no: empNo,
+    full_name: empName,
+    epf_number: epfNo,
+    nic: nic,
+    phone: phone,
+    designation: designation,
+    joined_date: joinedDate || null,
+    basic_salary: salary ? Number(salary) : 0
+  };
+
+  let result;
+
+  if(editingEmployeeId){
+    result = await db
+      .from("employees")
+      .update(employeeData)
+      .eq("id",editingEmployeeId)
+      .eq("company_id",company.id);
+  }else{
+    result = await db
+      .from("employees")
+      .insert(employeeData);
+  }
+
+  if(result.error){
+    msg.textContent = "Save Error: " + result.error.message;
+    return;
+  }
+
+  msg.textContent = editingEmployeeId
+    ? "Employee Updated Successfully!"
+    : "Employee Saved Successfully!";
+
+  editingEmployeeId = null;
 
   document.getElementById("empNo").value = "";
   document.getElementById("empName").value = "";
@@ -372,7 +406,9 @@ async function addEmployee(){
   document.getElementById("joinedDate").value = "";
   document.getElementById("salary").value = "";
 
+  await loadEmployees();
 }
+
 
 async function loadEmployees(){
 
