@@ -1010,16 +1010,7 @@ ws["!cols"] = [
 
 const sheetName = ("Employee" + (index + 1)).substring(0, 31);
 XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  const ws = XLSX.utils.json_to_sheet(rows);
-  ws["!merges"] = [
-  { s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }
-];
-  ws["!cols"] = [
-  { wch: 28 },
-  { wch: 22 }
-];
-  const sheetName = ("Employee" + (index + 1)).substring(0, 31);
-  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  
 });
   
 
