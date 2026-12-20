@@ -1000,6 +1000,10 @@ payrollRows.forEach((emp, index) => {
 ];
 
   const ws = XLSX.utils.json_to_sheet(rows);
+  ws["!cols"] = [
+  { wch: 28 },
+  { wch: 22 }
+];
   const sheetName = ("Employee" + (index + 1)).substring(0, 31);
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
 });
