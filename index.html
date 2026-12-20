@@ -1014,7 +1014,14 @@ function downloadPDF() {
   payrollRows.forEach((emp, index) => {
     if (index > 0) doc.addPage();
 
-    let y = 20;
+    doc.setFontSize(18);
+doc.text(emp.companyName, 105, y, { align: "center" });
+
+y += 10;
+doc.setFontSize(12);
+doc.text("Payroll Month: " + emp.month, 105, y, { align: "center" });
+
+y += 12;
 
     doc.setFontSize(18);
     doc.text("GuardX HR Payroll", 105, y, { align: "center" });
