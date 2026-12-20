@@ -56,7 +56,35 @@ button.secondary{background:#40516a}
 
 <button class="secondary" onclick="logout()">LOGOUT</button>
 </div>
+<div id="companyDashboard" class="hidden">
 
+<h2>Company Dashboard</h2>
+
+<p id="companyWelcome"></p>
+
+<div class="panel">
+<h3>Employee Management</h3>
+<p>Manage Company Employees</p>
+</div>
+
+<div class="panel">
+<h3>Attendance Management</h3>
+<p>Attendance & CSV Upload</p>
+</div>
+
+<div class="panel">
+<h3>Salary & Payroll</h3>
+<p>Employee Salary Management</p>
+</div>
+
+<div class="panel">
+<h3>Monthly Reports</h3>
+<p>Excel / PDF Reports</p>
+</div>
+
+<button class="secondary" onclick="logout()">LOGOUT</button>
+
+</div>
 <p id="message"></p>
 </div>
 
@@ -71,32 +99,82 @@ const db = window.supabase.createClient(
 
 const msg = document.getElementById("message");
 
+
 async function login(){
- msg.textContent="Logging in...";
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
+  msg.textContent="Logging in...";
 
- const {data,error}=await db.auth.signInWithPassword({
-  email:email,
-  password:password
- });
+  let email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
 
- if(error){
-  msg.textContent=error.message;
-  return;
- }
+  if(!email.includes("@")){
+    email=email.toLowerCase()+"@guardx.local";
+  }
 
- showDashboard(data.user);
+  const {data,error}=await db.auth.signInWithPassword({
+    email:email,
+    password:password
+  });
+
+  if(error){
+    msg.textContent=error.message;
+    return;
+  }
+
+  const user=data.user;
+
+  const {data:roleData,error:roleError}=await db
+    .from("user_roles")
+    .select("role")
+    .eq("user_id",user.id)
+    .maybeSingle();
+
+  if(roleError){
+    msg.textContent="Role check error: "+roleError.message;
+    return;
+  }
+
+  if(roleData && roleData.role==="super_admin"){
+    showDashboard(user);
+    return;
+  }
+
+  const {data:company,error:companyError}=await db
+    .from("companies")
+    .select("id,company_name,auth_user_id")
+    .eq("auth_user_id",user.id)
+    .eq("is_active",true)
+    .maybeSingle();
+
+  if(companyError){
+    msg.textContent="Company check error: "+companyError.message;
+    return;
+  }
+
+  if(!company){
+    msg.textContent="Company account not found.";
+    return;
+  }
+
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("companyDashboard").classList.remove("hidden");
+
+  document.getElementById("companyWelcome").textContent=
+    "Welcome, "+company.company_name;
+
+  msg.textContent="Company login successful.";
 }
 
 function showDashboard(user){
- document.getElementById("login").classList.add("hidden");
- document.getElementById("dashboard").classList.remove("hidden");
- document.getElementById("welcome").textContent=
-  "Welcome, "+user.email;
- msg.textContent="Login successful.";
-}
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("companyDashboard").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
 
+  document.getElementById("welcome").textContent=
+    "Welcome, "+user.email;
+
+  msg.textContent="Admin login successful.";
+}
 async function createCompany(){
  const company_name=document.getElementById("company").value.trim();
  const username=document.getElementById("username").value.trim();
