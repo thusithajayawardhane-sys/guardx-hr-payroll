@@ -1019,7 +1019,8 @@ function downloadPDF() {
     if (index > 0) doc.addPage();
 let y = 20;
     doc.setFontSize(18);
-doc.text(emp.companyName, 105, y, { align: "center" });
+doc.rect(15, y - 8, 180, 16);
+doc.text(emp.companyName, 105, y + 2, { align: "center" });
 
 y += 10;
 doc.setFontSize(12);
