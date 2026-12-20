@@ -980,22 +980,24 @@ month: month,
   const wb = XLSX.utils.book_new();
 
 payrollRows.forEach((emp, index) => {
-  const rows = [{
-    "Employee Name": emp.name,
-    "Address": emp.address,
-"EPF Number": emp.epfNo,
-    "Basic Salary": emp.basic,
-    "Normal OT": emp.normalOT,
-    "Extra OT": emp.extraOT,
-    "Incentive": emp.incentive,
-    "Stamp Duty": emp.stampDuty,
-    "Employee EPF 8%": emp.employeeEPF,
-    "Employer EPF 12%": emp.employerEPF,
-    "Employer ETF 3%": emp.employerETF,
-    "Total Earnings": emp.totalEarnings,
-    "Total Deductions": emp.totalDeductions,
-    "Net Salary": emp.net
-  }];
+  const rows = [
+  { Description: "Company Name", Amount: emp.companyName },
+  { Description: "Payroll Month", Amount: emp.month },
+  { Description: "Employee Name", Amount: emp.name },
+  { Description: "Address", Amount: emp.address },
+  { Description: "EPF Number", Amount: emp.epfNo },
+  { Description: "Basic Salary", Amount: emp.basic },
+  { Description: "Normal OT", Amount: emp.normalOT },
+  { Description: "Extra OT", Amount: emp.extraOT },
+  { Description: "Incentive", Amount: emp.incentive },
+  { Description: "Stamp Duty", Amount: emp.stampDuty },
+  { Description: "Employee EPF 8%", Amount: emp.employeeEPF },
+  { Description: "Employer EPF 12%", Amount: emp.employerEPF },
+  { Description: "Employer ETF 3%", Amount: emp.employerETF },
+  { Description: "Total Earnings", Amount: emp.totalEarnings },
+  { Description: "Total Deductions", Amount: emp.totalDeductions },
+  { Description: "Net Salary", Amount: emp.net }
+];
 
   const ws = XLSX.utils.json_to_sheet(rows);
   const sheetName = ("Employee" + (index + 1)).substring(0, 31);
