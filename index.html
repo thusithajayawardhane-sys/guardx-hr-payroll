@@ -374,6 +374,60 @@ async function addEmployee(){
 
 }
 
+async function loadEmployees(){
+
+  const {data:userData} = await db.auth.getUser();
+
+  if(!userData.user) return;
+
+  const {data:company,error:companyError} = await db
+    .from("companies")
+    .select("id")
+    .eq("auth_user_id",userData.user.id)
+    .eq("is_active",true)
+    .maybeSingle();
+
+  if(companyError || !company){
+    msg.textContent = "Company not found";
+    return;
+  }
+
+  const {data,error} = await db
+    .from("employees")
+    .select("*")
+    .eq("company_id",company.id)
+    .order("employee_no");
+
+  if(error){
+    msg.textContent = error.message;
+    return;
+  }
+
+  const list = document.getElementById("employeeList");
+
+  list.innerHTML = "";
+
+  if(!data.length){
+    list.textContent = "No employees found";
+    return;
+  }
+
+  data.forEach(emp=>{
+    const item = document.createElement("div");
+    item.className = "panel";
+
+    const details = document.createElement("p");
+    details.textContent =
+      "Employee No: " + emp.employee_no +
+      " | Name: " + emp.full_name +
+      " | EPF: " + (emp.epf_number || "-") +
+      " | Salary: " + emp.basic_salary;
+
+    item.appendChild(details);
+    list.appendChild(item);
+  });
+}
+
 </script>
 </body>
 
