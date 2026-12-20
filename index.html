@@ -136,11 +136,8 @@ SAVE ATTENDANCE
 
 <label>Extra OT Rate</label>
 <input type="number" id="extraOTRate" value="2" step="0.1">
-<label>Normal OT Hours</label>
-<input type="number" id="normalOTHours" value="0" step="0.5">
-
-<label>Extra OT Hours</label>
-<input type="number" id="extraOTHours" value="0" step="0.5">
+<p>OT is calculated separately for each employee from Attendance records.</p>
+<p>Daily rule: first 9 hours are normal time; hours above 9 up to 16 are Normal OT; hours above 16 are Extra OT.</p>
 <label>Incentive (LKR)</label>
 <input type="number" id="incentive" value="0">
 
@@ -811,6 +808,25 @@ async function saveManualAttendance() {
     result.textContent = "Error: " + error.message;
   }
 }let payrollRows = [];
+
+function attendanceHours(checkIn, checkOut) {
+  if (!checkIn || !checkOut) return 0;
+  const toMinutes = value => {
+    const parts = String(value).split(":");
+    if (parts.length < 2) return NaN;
+    return Number(parts[0]) * 60 + Number(parts[1]);
+  };
+  const start = toMinutes(checkIn);
+  let finish = toMinutes(checkOut);
+  if (!Number.isFinite(start) || !Number.isFinite(finish)) return 0;
+  if (finish < start) finish += 24 * 60; // overnight shift
+  return Math.max(0, (finish - start) / 60);
+}
+
+function dateKey(date) {
+  return date.toISOString().slice(0, 10);
+}
+
 async function calculatePayroll() {
   const result = document.getElementById("payrollResult");
   const month = document.getElementById("payrollMonth").value;
@@ -820,15 +836,11 @@ async function calculatePayroll() {
     return;
   }
 
-  result.textContent = "Calculating payroll...";
+  result.textContent = "Calculating payroll from attendance...";
 
   try {
-    const { data: authData, error: authError } =
-      await db.auth.getUser();
-
-    if (authError || !authData.user) {
-      throw new Error("Please login first");
-    }
+    const { data: authData, error: authError } = await db.auth.getUser();
+    if (authError || !authData.user) throw new Error("Please login first");
 
     const { data: company, error: companyError } = await db
       .from("companies")
@@ -836,16 +848,14 @@ async function calculatePayroll() {
       .eq("auth_user_id", authData.user.id)
       .eq("is_active", true)
       .maybeSingle();
-
     if (companyError) throw companyError;
     if (!company) throw new Error("Company not found");
 
     const { data: settings, error: settingsError } = await db
       .from("company_settings")
-      .select("*")
+      .select("working_days_per_month, working_hours_per_day, normal_ot_rate, extra_ot_rate, no_pay_method")
       .eq("company_id", company.id)
       .maybeSingle();
-
     if (settingsError) throw settingsError;
 
     const { data: employees, error: employeeError } = await db
@@ -853,52 +863,100 @@ async function calculatePayroll() {
       .select("*")
       .eq("company_id", company.id)
       .eq("employment_status", "active");
-
     if (employeeError) throw employeeError;
-    if (!employees || employees.length === 0) {
-      throw new Error("No active employees found");
+    if (!employees || employees.length === 0) throw new Error("No active employees found");
+
+    const normalRate = Number(settings?.normal_ot_rate ?? document.getElementById("normalOTRate").value ?? 1.5);
+    const extraRate = Number(settings?.extra_ot_rate ?? document.getElementById("extraOTRate").value ?? 2);
+    const workingDaysPerMonth = Number(settings?.working_days_per_month || 26);
+    const workingHoursPerDay = Number(settings?.working_hours_per_day || 8);
+    const noPayMethod = String(settings?.no_pay_method || "working_days").toLowerCase().replace(/[\s_-]/g, "");
+    if (noPayMethod !== "workingdays") {
+      throw new Error("This payroll calculation currently supports No Pay Method = Working Days only.");
+    }
+    if (workingDaysPerMonth <= 0 || workingHoursPerDay <= 0) {
+      throw new Error("Please check Working Days per Month and Working Hours per Day in Company Settings.");
     }
 
-    const normalRate = Number(
-      document.getElementById("normalOTRate").value
-    );
+    const incentive = Number(document.getElementById("incentive").value || 0);
+    const stampDuty = Number(document.getElementById("stampDuty").value || 0);
+    const monthStart = month + "-01";
+    const [yearNum, monthNum] = month.split("-").map(Number);
+    const nextMonthDate = new Date(Date.UTC(yearNum, monthNum, 1));
+    const nextMonth = dateKey(nextMonthDate);
+    const monthFirstDate = new Date(Date.UTC(yearNum, monthNum - 1, 1));
+    const monthLastDate = new Date(Date.UTC(yearNum, monthNum, 0));
+    const employeeIds = employees.map(emp => emp.id);
 
-    const extraRate = Number(
-      document.getElementById("extraOTRate").value
-    );
+    const { data: attendance, error: attendanceError } = await db
+      .from("attendance")
+      .select("employee_id, attendance_date, check_in, check_out")
+      .in("employee_id", employeeIds)
+      .gte("attendance_date", monthStart)
+      .lt("attendance_date", nextMonth);
+    if (attendanceError) throw attendanceError;
 
-    const incentive = Number(
-      document.getElementById("incentive").value || 0
-    );
+    const { data: holidays, error: holidayError } = await db
+      .from("company_holidays")
+      .select("holiday_date")
+      .eq("company_id", company.id)
+      .gte("holiday_date", monthStart)
+      .lt("holiday_date", nextMonth);
+    if (holidayError) throw holidayError;
 
-    const stampDuty = Number(
-      document.getElementById("stampDuty").value || 0
-    );
-
-    const normalHours = Number(
-      document.getElementById("normalOTHours").value || 0
-    );
-
-    const extraHours = Number(
-      document.getElementById("extraOTHours").value || 0
-    );
+    const holidayDates = new Set((holidays || []).map(h => String(h.holiday_date).slice(0, 10)));
+    const attendanceByEmployee = new Map();
+    for (const row of (attendance || [])) {
+      const key = row.employee_id;
+      if (!attendanceByEmployee.has(key)) attendanceByEmployee.set(key, []);
+      attendanceByEmployee.get(key).push(row);
+    }
 
     payrollRows = [];
-
     for (const emp of employees) {
       const basic = Number(emp.basic_salary || 0);
+      const empAttendance = attendanceByEmployee.get(emp.id) || [];
+      const presentDates = new Set();
+      let normalOTHours = 0;
+      let extraOTHours = 0;
 
-      const normalAmount = normalHours * normalRate;
-      const extraAmount = extraHours * extraRate;
+      for (const row of empAttendance) {
+        const day = String(row.attendance_date).slice(0, 10);
+        if (row.check_in) presentDates.add(day);
+        if (!row.check_in || !row.check_out) continue;
+        const workedHours = attendanceHours(row.check_in, row.check_out);
+        // User-configured daily OT thresholds: after 9 hours; Extra OT after 16 hours.
+        normalOTHours += Math.max(0, Math.min(workedHours, 16) - 9);
+        extraOTHours += Math.max(0, workedHours - 16);
+      }
+
+      // Expected workdays are Monday-Saturday, excluding company holiday dates.
+      // Do not count days before the employee's joining date.
+      const joinedDate = emp.joined_date ? String(emp.joined_date).slice(0, 10) : monthStart;
+      let expectedWorkDays = 0;
+      for (let d = new Date(monthFirstDate); d <= monthLastDate; d.setUTCDate(d.getUTCDate() + 1)) {
+        const dayKey = dateKey(d);
+        const weekday = d.getUTCDay(); // Sunday=0
+        if (dayKey >= joinedDate && weekday !== 0 && !holidayDates.has(dayKey)) expectedWorkDays++;
+      }
+
+      const attendedWorkDays = [...presentDates].filter(day => {
+        const d = new Date(day + "T00:00:00Z");
+        return d.getUTCDay() !== 0 && !holidayDates.has(day) && day >= joinedDate;
+      }).length;
+      const noPayDays = Math.max(0, expectedWorkDays - attendedWorkDays);
+      const noPayAmount = (basic / workingDaysPerMonth) * noPayDays;
+
+      const hourlyRate = basic / workingDaysPerMonth / workingHoursPerDay;
+      const normalAmount = normalOTHours * hourlyRate * normalRate;
+      const extraAmount = extraOTHours * hourlyRate * extraRate;
       const overtime = normalAmount + extraAmount;
-
       const totalEarnings = basic + overtime + incentive;
 
       const employeeEPF = basic * 0.08;
       const employerEPF = basic * 0.12;
       const employerETF = basic * 0.03;
-
-      const totalDeductions = employeeEPF + stampDuty;
+      const totalDeductions = employeeEPF + stampDuty + noPayAmount;
       const netSalary = totalEarnings - totalDeductions;
 
       const { data: existing, error: existingError } = await db
@@ -906,23 +964,22 @@ async function calculatePayroll() {
         .select("id")
         .eq("company_id", company.id)
         .eq("employee_id", emp.id)
-        .eq("salary_month", month + "-01")
+        .eq("salary_month", monthStart)
         .maybeSingle();
-
       if (existingError) throw existingError;
 
       const payrollData = {
         company_id: company.id,
         employee_id: emp.id,
-        salary_month: month + "-01",
+        salary_month: monthStart,
         basic_salary: basic,
         overtime: overtime,
         deductions: totalDeductions,
         net_salary: netSalary,
-        normal_ot_hours: normalHours,
+        normal_ot_hours: normalOTHours,
         normal_ot_rate: normalRate,
         normal_ot_amount: normalAmount,
-        extra_ot_hours: extraHours,
+        extra_ot_hours: extraOTHours,
         extra_ot_rate: extraRate,
         extra_ot_amount: extraAmount,
         incentive: incentive,
@@ -934,54 +991,56 @@ async function calculatePayroll() {
         total_deductions: totalDeductions,
         employee_epf: employeeEPF,
         employer_epf: employerEPF,
-        employer_etf: employerETF
+        employer_etf: employerETF,
+        no_pay_days: noPayDays,
+        no_pay_amount: noPayAmount
       };
 
       if (existing) {
-        const { error } = await db
-          .from("payroll")
-          .update(payrollData)
-          .eq("id", existing.id);
-
+        const { error } = await db.from("payroll").update(payrollData).eq("id", existing.id);
         if (error) throw error;
       } else {
-        const { error } = await db
-          .from("payroll")
-          .insert(payrollData);
-
+        const { error } = await db.from("payroll").insert(payrollData);
         if (error) throw error;
       }
 
       payrollRows.push({
-  name: emp.full_name,
-address: emp.address || "",
-epfNo: emp.epf_number || "",
-companyName: company.company_name,
-month: month,
-  basic: basic,
-  normalOT: normalAmount,
-  extraOT: extraAmount,
-  incentive: incentive,
-  stampDuty: stampDuty,
-  employeeEPF: employeeEPF,
-  employerEPF: employerEPF,
-  employerETF: employerETF,
-  totalEarnings: totalEarnings,
-  totalDeductions: totalDeductions,
-  net: netSalary
-});
+        name: emp.full_name,
+        address: emp.address || "",
+        epfNo: emp.epf_number || "",
+        companyName: company.company_name,
+        month: month,
+        basic: basic,
+        normalOTHours: normalOTHours,
+        normalOT: normalAmount,
+        extraOTHours: extraOTHours,
+        extraOT: extraAmount,
+        noPayDays: noPayDays,
+        noPayAmount: noPayAmount,
+        incentive: incentive,
+        stampDuty: stampDuty,
+        employeeEPF: employeeEPF,
+        employerEPF: employerEPF,
+        employerETF: employerETF,
+        totalEarnings: totalEarnings,
+        totalDeductions: totalDeductions,
+        net: netSalary
+      });
     }
 
     result.innerHTML =
       "<h3>" + company.company_name + "</h3>" +
       "<p>Payroll Month: " + month + "</p>" +
       "<p>Employees Processed: " + payrollRows.length + "</p>" +
-      "<p>Payroll Saved Successfully!</p>";
+      "<p>OT and No Pay calculated from attendance.</p>" +
+      "<p>Payroll Saved Successfully!</p>" +
+      "<p><strong>Important:</strong> No leave table exists yet, so un-attended scheduled workdays are treated as No Pay. Confirm approved leave manually before finalizing payroll.</p>";
 
   } catch (error) {
     result.textContent = "Payroll Error: " + error.message;
   }
-}function downloadExcel() {
+}
+function downloadExcel() {
   if (!payrollRows.length) {
     alert("Please calculate payroll first");
     return;
@@ -997,8 +1056,12 @@ payrollRows.forEach((emp, index) => {
   ["Address", emp.address],
   ["EPF Number", emp.epfNo],
   ["Basic Salary", emp.basic],
-  ["Normal OT", emp.normalOT],
-  ["Extra OT", emp.extraOT],
+  ["Normal OT Hours", emp.normalOTHours],
+  ["Normal OT Amount", emp.normalOT],
+  ["Extra OT Hours", emp.extraOTHours],
+  ["Extra OT Amount", emp.extraOT],
+  ["No Pay Days", emp.noPayDays],
+  ["No Pay Amount", emp.noPayAmount],
   ["Incentive", emp.incentive],
   ["Stamp Duty", emp.stampDuty],
   ["Employee EPF 8%", emp.employeeEPF],
@@ -1058,8 +1121,12 @@ y += 12;
   ["Address", emp.address],
   ["EPF Number", emp.epfNo],
   ["Basic Salary", emp.basic],
-  ["Normal OT", emp.normalOT],
-  ["Extra OT", emp.extraOT],
+  ["Normal OT Hours", emp.normalOTHours],
+  ["Normal OT Amount", emp.normalOT],
+  ["Extra OT Hours", emp.extraOTHours],
+  ["Extra OT Amount", emp.extraOT],
+  ["No Pay Days", emp.noPayDays],
+  ["No Pay Amount", emp.noPayAmount],
   ["Incentive", emp.incentive],
   ["Stamp Duty", emp.stampDuty],
   ["Employee EPF 8%", emp.employeeEPF],
@@ -1086,10 +1153,11 @@ details.forEach(([label, value]) => {
   doc.text(String(value ?? ""), 140, y);
   y += 10;
 });
-});
+
   
 
 doc.save("GuardX_Payroll.pdf");
+  });
 }
 </script>
 </body>
