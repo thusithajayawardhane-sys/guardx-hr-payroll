@@ -262,7 +262,36 @@ async function restoreSession(){
 
 restoreSession();
 
- 
+ async function openEmployees(){
+  const { data: company, error } = await db
+    .from("companies")
+    .select("id")
+    .eq("auth_user_id", (await db.auth.getUser()).data.user.id)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if(error){
+    msg.textContent = error.message;
+    return;
+  }
+
+  if(!company){
+    msg.textContent = "Company not found";
+    return;
+  }
+
+  const {data, error: empError} = await db
+    .from("employees")
+    .select("*")
+    .eq("company_id", company.id);
+
+  if(empError){
+    msg.textContent = empError.message;
+    return;
+  }
+
+  msg.textContent = JSON.stringify(data, null, 2);
+}
 
 </script>
 </body>
