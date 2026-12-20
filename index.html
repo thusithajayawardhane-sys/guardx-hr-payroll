@@ -535,6 +535,165 @@ async function deleteEmployee(id) {
   msg.textContent = "Employee Deleted Successfully!";
   loadEmployees();
 }
+async function uploadAttendance() {
+  const file = document.getElementById("attendanceFile").files[0];
+
+  if (!file) {
+    msg.textContent = "Please select a CSV file.";
+    return;
+  }
+
+  try {
+    const { data: authData } = await db.auth.getUser();
+    if (!authData.user) {
+      msg.textContent = "Please login first.";
+      return;
+    }
+
+    const { data: company, error: companyError } = await db
+      .from("companies")
+      .select("id")
+      .eq("auth_user_id", authData.user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (companyError || !company) {
+      msg.textContent = "Company not found.";
+      return;
+    }
+
+    const { data: employees, error: empError } = await db
+      .from("employees")
+      .select("id, employee_no")
+      .eq("company_id", company.id);
+
+    if (empError) throw empError;
+
+    const csv = await file.text();
+
+    const lines = csv.replace(/^\uFEFF/, "")
+      .split(/\r?\n/)
+      .filter(line => line.trim());
+
+    function parseRow(line) {
+      return line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+        .map(v => v.trim().replace(/^"|"$/g, "").replace(/""/g, '"'));
+    }
+
+    const headers = parseRow(lines[0]).map(h =>
+      h.toLowerCase().replace(/[^a-z0-9]/g, "")
+    );
+
+    function findColumn(names) {
+      return headers.findIndex(h => names.includes(h));
+    }
+
+    const empCol = findColumn([
+      "employeeno", "employeeid", "userno",
+      "userid", "pin", "enrollno", "badgeid"
+    ]);
+
+    const dateCol = findColumn(["date", "attendancedate"]);
+    const timeCol = findColumn(["time", "checktime", "datetime", "recordtime"]);
+
+    if (empCol < 0 || dateCol < 0 && timeCol < 0) {
+      msg.textContent = "CSV columns not recognized. Please check CSV format.";
+      return;
+    }
+
+    const records = {};
+
+    for (let i = 1; i < lines.length; i++) {
+      const row = parseRow(lines[i]);
+
+      const empNo = row[empCol]?.trim();
+      const employee = employees.find(e =>
+        String(e.employee_no) === String(empNo)
+      );
+
+      if (!employee) continue;
+
+      let dateValue, timeValue;
+
+      if (dateCol >= 0 && timeCol >= 0) {
+        dateValue = row[dateCol];
+        timeValue = row[timeCol];
+      } else {
+        const dt = row[timeCol >= 0 ? timeCol : dateCol];
+        const parts = dt?.trim().split(/\s+/);
+        dateValue = parts?.[0];
+        timeValue = parts?.[1];
+      }
+
+      if (!dateValue || !timeValue) continue;
+
+      const date = dateValue.replace(/\//g, "-");
+      const key = employee.id + "_" + date;
+
+      if (!records[key]) {
+        records[key] = {
+          employee_id: employee.id,
+          attendance_date: date,
+          times: []
+        };
+      }
+
+      records[key].times.push(timeValue);
+    }
+
+    let saved = 0;
+
+    for (const item of Object.values(records)) {
+      item.times.sort();
+
+      const checkIn = item.times[0];
+      const checkOut = item.times.length > 1
+        ? item.times[item.times.length - 1]
+        : null;
+
+      const { data: existing, error: findError } = await db
+        .from("attendance")
+        .select("id")
+        .eq("employee_id", item.employee_id)
+        .eq("attendance_date", item.attendance_date)
+        .maybeSingle();
+
+      if (findError) throw findError;
+
+      const attendanceData = {
+        check_in: checkIn,
+        check_out: checkOut
+      };
+
+      if (existing) {
+        const { error } = await db
+          .from("attendance")
+          .update(attendanceData)
+          .eq("id", existing.id);
+
+        if (error) throw error;
+      } else {
+        const { error } = await db
+          .from("attendance")
+          .insert({
+            employee_id: item.employee_id,
+            attendance_date: item.attendance_date,
+            ...attendanceData
+          });
+
+        if (error) throw error;
+      }
+
+      saved++;
+    }
+
+    msg.textContent = "Attendance imported successfully! Records: " + saved;
+
+  } catch (error) {
+    msg.textContent = "Attendance Error: " + error.message;
+  }
+}
+
 </script>
 </body>
 
