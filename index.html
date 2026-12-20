@@ -944,7 +944,9 @@ async function calculatePayroll() {
 
       payrollRows.push({
   name: emp.full_name,
-        companyName: company.company_name,
+address: emp.address || "",
+epfNo: emp.epf_number || "",
+companyName: company.company_name,
 month: month,
   basic: basic,
   normalOT: normalAmount,
