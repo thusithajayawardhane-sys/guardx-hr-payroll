@@ -980,7 +980,24 @@ month: month,
   const wb = XLSX.utils.book_new();
 
 payrollRows.forEach((emp, index) => {
-  const rows = [
+  const rows = [const rows = [
+  { Description: emp.companyName, Amount: "" },
+  { Description: "Payroll Month", Amount: emp.month },
+  { Description: "Employee Name", Amount: emp.name },
+  { Description: "Address", Amount: emp.address },
+  { Description: "EPF Number", Amount: emp.epfNo },
+  { Description: "Basic Salary", Amount: emp.basic },
+  { Description: "Normal OT", Amount: emp.normalOT },
+  { Description: "Extra OT", Amount: emp.extraOT },
+  { Description: "Incentive", Amount: emp.incentive },
+  { Description: "Stamp Duty", Amount: emp.stampDuty },
+  { Description: "Employee EPF 8%", Amount: emp.employeeEPF },
+  { Description: "Employer EPF 12%", Amount: emp.employerEPF },
+  { Description: "Employer ETF 3%", Amount: emp.employerETF },
+  { Description: "Total Earnings", Amount: emp.totalEarnings },
+  { Description: "Total Deductions", Amount: emp.totalDeductions },
+  { Description: "Net Salary", Amount: emp.net }
+];
   { Description: "Company Name", Amount: emp.companyName },
   { Description: "Payroll Month", Amount: emp.month },
   { Description: "Employee Name", Amount: emp.name },
