@@ -873,7 +873,7 @@ async function calculatePayroll() {
       document.getElementById("extraOTHours").value || 0
     );
 
-    const payrollRows = [];
+    payrollRows = [];
 
     for (const emp of employees) {
       const basic = Number(emp.basic_salary || 0);
