@@ -183,72 +183,76 @@ const db = window.supabase.createClient(
 const msg = document.getElementById("message");
 
 
-async function adminLogin(){
-  msg.textContent="Logging in...";
+async function adminLogin() {
+  msg.textContent = "Logging in...";
 
-  let loginInput = document.getElementById("email").value.trim();
-let email = loginInput.includes("@")
-  ? loginInput
-  : `${loginInput.toLowerCase()}@guardx.local`;
-  const password=document.getElementById("password").value;
+  try {
+    const loginInput =
+      document.getElementById("email").value.trim();
 
-  
+    const password =
+      document.getElementById("password").value;
 
-  const {data,error}=await db.auth.signInWithPassword({
-    email:email,
-    password:password
-  });
+    if (!loginInput || !password) {
+      msg.textContent = "Enter username and password.";
+      return;
+    }
 
-  if(error){
-    msg.textContent=error.message;
-    return;
+    const email = loginInput.includes("@")
+      ? loginInput
+      : loginInput.toLowerCase() + "@guardx.local";
+
+    const { data, error } =
+      await db.auth.signInWithPassword({
+        email: email,
+        password: password
+      });
+
+    if (error) throw error;
+
+    const user = data.user;
+
+    const { data: roleData, error: roleError } =
+      await db
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+    if (roleError) throw roleError;
+
+    if (roleData?.role === "super_admin") {
+      showDashboard(user);
+      return;
+    }
+
+    const { data: company, error: companyError } =
+      await db
+        .from("companies")
+        .select("id,company_name")
+        .eq("auth_user_id", user.id)
+        .eq("is_active", true)
+        .maybeSingle();
+
+    if (companyError) throw companyError;
+
+    if (!company) {
+      throw new Error("Company account not found.");
+    }
+
+    document.getElementById("login").classList.add("hidden");
+    document.getElementById("dashboard").classList.add("hidden");
+    document.getElementById("companyDashboard").classList.remove("hidden");
+
+    document.getElementById("companyWelcome").textContent =
+      "Welcome, " + company.company_name;
+
+    msg.textContent = "Company login successful.";
+
+  } catch (error) {
+    msg.textContent = "LOGIN ERROR: " + error.message;
   }
-
-  const user=data.user;
-
-  const {data:roleData,error:roleError}=await db
-    .from("user_roles")
-    .select("role")
-    .eq("user_id",user.id)
-    .maybeSingle();
-
-  if(roleError){
-    msg.textContent="Role check error: "+roleError.message;
-    return;
-  }
-
-  if(roleData && roleData.role==="super_admin"){
-    showDashboard(user);
-    return;
-  }
-
-  const {data:company,error:companyError}=await db
-    .from("companies")
-    .select("id,company_name,auth_user_id")
-    .eq("auth_user_id",user.id)
-    .eq("is_active",true)
-    .maybeSingle();
-
-  if(companyError){
-    msg.textContent="Company check error: "+companyError.message;
-    return;
-  }
-
-  if(!company){
-    msg.textContent="Company account not found.";
-    return;
-  }
-
-  document.getElementById("login").classList.add("hidden");
-  document.getElementById("dashboard").classList.add("hidden");
-  document.getElementById("companyDashboard").classList.remove("hidden");
-
-  document.getElementById("companyWelcome").textContent=
-    "Welcome, "+company.company_name;
-
-  msg.textContent="Company login successful.";
 }
-
 function showDashboard(user){
   document.getElementById("login").classList.add("hidden");
   document.getElementById("companyDashboard").classList.add("hidden");
