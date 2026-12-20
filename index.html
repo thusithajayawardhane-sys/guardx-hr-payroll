@@ -998,6 +998,48 @@ payrollRows.forEach((emp, index) => {
   
 
   XLSX.writeFile(wb, "GuardX_Payroll.xlsx");
+}function downloadPDF() {
+  if (!payrollRows.length) {
+    alert("Please calculate payroll first");
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  payrollRows.forEach((emp, index) => {
+    if (index > 0) doc.addPage();
+
+    let y = 20;
+
+    doc.setFontSize(18);
+    doc.text("GuardX HR Payroll", 105, y, { align: "center" });
+
+    y += 12;
+    doc.setFontSize(12);
+
+    const details = [
+      ["Employee Name", emp.name],
+      ["Basic Salary", emp.basic],
+      ["Normal OT", emp.normalOT],
+      ["Extra OT", emp.extraOT],
+      ["Incentive", emp.incentive],
+      ["Stamp Duty", emp.stampDuty],
+      ["Employee EPF 8%", emp.employeeEPF],
+      ["Employer EPF 12%", emp.employerEPF],
+      ["Employer ETF 3%", emp.employerETF],
+      ["Total Earnings", emp.totalEarnings],
+      ["Total Deductions", emp.totalDeductions],
+      ["Net Salary", emp.net]
+    ];
+
+    details.forEach(([label, value]) => {
+      doc.text(label + ": " + value, 20, y);
+      y += 10;
+    });
+  });
+
+  doc.save("GuardX_Payroll.pdf");
 }
 </script>
 </body>
