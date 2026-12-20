@@ -137,7 +137,10 @@ const msg = document.getElementById("message");
 async function adminLogin(){
   msg.textContent="Logging in...";
 
-  let email=document.getElementById("email").value.trim();
+  let loginInput = document.getElementById("email").value.trim();
+let email = loginInput.includes("@")
+  ? loginInput
+  : `${loginInput.toLowerCase()}@guardx.local`;
   const password=document.getElementById("password").value;
 
   
