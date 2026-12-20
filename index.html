@@ -62,11 +62,25 @@ button.secondary{background:#40516a}
 
 <p id="companyWelcome"></p>
 
+
 <div class="panel">
-<h3>Employee Management</h3>
-<p>Manage Company Employees</p>
-<button onclick="openEmployees()">OPEN EMPLOYEES</button>
+  <h3>Employee Management</h3>
+
+  <input id="empNo" placeholder="Employee Number">
+  <input id="empName" placeholder="Employee Full Name">
+  <input id="epfNo" placeholder="EPF Number">
+  <input id="nic" placeholder="NIC Number">
+  <input id="phone" placeholder="Phone Number">
+  <input id="designation" placeholder="Designation">
+  <input id="joinedDate" type="date">
+  <input id="salary" type="number" placeholder="Basic Salary">
+
+  <button onclick="addEmployee()">SAVE EMPLOYEE</button>
+
+  <h3>Employee List</h3>
+  <div id="employeeList"></div>
 </div>
+
 
 <div class="panel">
 <h3>Attendance Management</h3>
