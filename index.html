@@ -89,7 +89,23 @@ button.secondary{background:#40516a}
 
 <button onclick="uploadAttendance()">UPLOAD ATTENDANCE</button>
 
-<div id="attendanceResult"></div>
+
+<h3>Manual Attendance Entry</h3>
+
+<select id="manualEmployee">
+  <option value="">Select Employee</option>
+</select>
+
+<input type="date" id="manualDate">
+<input type="time" id="manualCheckIn">
+<input type="time" id="manualCheckOut">
+
+<button onclick="saveManualAttendance()">
+  SAVE ATTENDANCE
+</button>
+
+<div id="manualAttendanceResult"></div>
+
 </div>
 
 <div class="panel">
