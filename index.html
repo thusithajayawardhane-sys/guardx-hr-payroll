@@ -91,7 +91,27 @@ button.secondary{background:#40516a}
 
 
 <h3>Manual Attendance Entry</h3>
+<div class="panel">
+<h3>Manual Attendance</h3>
 
+<select id="manualEmployee">
+<option value="">Select Employee</option>
+</select>
+
+<input type="date" id="manualDate">
+
+<input type="time" id="manualCheckIn"
+placeholder="Check In">
+
+<input type="time" id="manualCheckOut"
+placeholder="Check Out">
+
+<button onclick="saveManualAttendance()">
+SAVE ATTENDANCE
+</button>
+
+<div id="manualAttendanceResult"></div>
+</div>
 <select id="manualEmployee">
   <option value="">Select Employee</option>
 </select>
