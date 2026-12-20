@@ -121,9 +121,7 @@ async function login(){
   let email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
 
-  if(!email.includes("@")){
-    email=email.toLowerCase()+"@guardx.local";
-  }
+  
 
   const {data,error}=await db.auth.signInWithPassword({
     email:email,
