@@ -943,10 +943,19 @@ async function calculatePayroll() {
       }
 
       payrollRows.push({
-        name: emp.full_name,
-        basic: basic,
-        net: netSalary
-      });
+  name: emp.full_name,
+  basic: basic,
+  normalOT: normalAmount,
+  extraOT: extraAmount,
+  incentive: incentive,
+  stampDuty: stampDuty,
+  employeeEPF: employeeEPF,
+  employerEPF: employerEPF,
+  employerETF: employerETF,
+  totalEarnings: totalEarnings,
+  totalDeductions: totalDeductions,
+  net: netSalary
+});
     }
 
     result.innerHTML =
