@@ -1043,33 +1043,37 @@ y += 12;
     
 
     const details = [
-      ["Employee Name", emp.name],
-      ["Address", emp.address],
-["EPF Number", emp.epfNo],
-      ["Basic Salary", emp.basic],
-      ["Normal OT", emp.normalOT],
-      ["Extra OT", emp.extraOT],
-      ["Incentive", emp.incentive],
-      ["Stamp Duty", emp.stampDuty],
-      ["Employee EPF 8%", emp.employeeEPF],
-      ["Employer EPF 12%", emp.employerEPF],
-      ["Employer ETF 3%", emp.employerETF],
-      ["Total Earnings", emp.totalEarnings],
-      ["Total Deductions", emp.totalDeductions],
-      ["Net Salary", emp.net]
-    ];
+      const details = [
+  ["Employee Name", emp.name],
+  ["Address", emp.address],
+  ["EPF Number", emp.epfNo],
+  ["Basic Salary", emp.basic],
+  ["Normal OT", emp.normalOT],
+  ["Extra OT", emp.extraOT],
+  ["Incentive", emp.incentive],
+  ["Stamp Duty", emp.stampDuty],
+  ["Employee EPF 8%", emp.employeeEPF],
+  ["Employer EPF 12%", emp.employerEPF],
+  ["Employer ETF 3%", emp.employerETF],
+  ["Total Earnings", emp.totalEarnings],
+  ["Total Deductions", emp.totalDeductions],
+  ["Net Salary", emp.net]
+];
+
 doc.setFontSize(11);
+doc.setFont(undefined, "bold");
 doc.text("Description", 20, y);
 doc.text("Amount (LKR)", 140, y);
 y += 8;
+
+doc.setFont(undefined, "normal");
 doc.setFontSize(10);
-    details.forEach(([label, value]) => {
+
+details.forEach(([label, value]) => {
   doc.rect(15, y - 6, 180, 10);
   doc.line(135, y - 6, 135, y + 4);
-
   doc.text(String(label), 20, y);
-  doc.text(String(value), 140, y);
-
+  doc.text(String(value ?? ""), 140, y);
   y += 10;
 });
 
