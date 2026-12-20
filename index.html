@@ -655,26 +655,57 @@ async function uploadAttendance() {
       "employeeno", "employeeid", "userno",
       "userid", "pin", "enrollno", "badgeid"
     ]);
-
+    const nameCol = findColumn([
+      "employeename", "fullname", "name", "username", "personname"
+    ]);
     const dateCol = findColumn(["date", "attendancedate"]);
     const timeCol = findColumn(["time", "checktime", "datetime", "recordtime"]);
 
-    if (empCol < 0 || dateCol < 0 && timeCol < 0) {
-      msg.textContent = "CSV columns not recognized. Please check CSV format.";
+    if (empCol < 0 || (dateCol < 0 && timeCol < 0)) {
+      msg.textContent = "CSV columns not recognized. Need Employee ID/No, Date and Time columns.";
       return;
+    }
+
+    // Automatically create employees found in the Hikvision report but not yet saved.
+    let employeesCreated = 0;
+    const employeeByNo = new Map(
+      (employees || []).map(e => [String(e.employee_no).trim(), e])
+    );
+    const parsedRows = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      const row = parseRow(lines[i]);
+      const empNo = row[empCol]?.trim();
+      if (!empNo) continue;
+
+      let employee = employeeByNo.get(String(empNo));
+      if (!employee) {
+        const employeeName = (nameCol >= 0 ? row[nameCol] : "")?.trim() || ("Employee " + empNo);
+        const { data: newEmployee, error: createError } = await db
+          .from("employees")
+          .insert({
+            company_id: company.id,
+            employee_no: empNo,
+            full_name: employeeName,
+            basic_salary: 0
+          })
+          .select("id, employee_no")
+          .single();
+
+        if (createError) throw new Error("Could not auto-save employee " + empNo + ": " + createError.message);
+        employee = newEmployee;
+        employeeByNo.set(String(empNo), employee);
+        employeesCreated++;
+      }
+
+      parsedRows.push({ row, employee });
     }
 
     const records = {};
 
-    for (let i = 1; i < lines.length; i++) {
-      const row = parseRow(lines[i]);
-
-      const empNo = row[empCol]?.trim();
-      const employee = employees.find(e =>
-        String(e.employee_no) === String(empNo)
-      );
-
-      if (!employee) continue;
+    for (const parsed of parsedRows) {
+      const row = parsed.row;
+      const employee = parsed.employee;
 
       let dateValue, timeValue;
 
@@ -750,7 +781,9 @@ async function uploadAttendance() {
       saved++;
     }
 
-    msg.textContent = "Attendance imported successfully! Records: " + saved;
+    msg.textContent = "Import successful! New employees saved: " + employeesCreated +
+      " | Attendance records imported: " + saved +
+      ". Enter Basic Salary later in Employee Management.";
 
   } catch (error) {
     msg.textContent = "Attendance Error: " + error.message;
