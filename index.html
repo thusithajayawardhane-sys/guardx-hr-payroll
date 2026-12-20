@@ -797,7 +797,32 @@ async function saveManualAttendance() {
     result.textContent = "Error: " + error.message;
   }
 }
+async function calculatePayroll() {
+  const month = document.getElementById("payrollMonth").value;
 
+  if (!month) {
+    alert("Please select Payroll Month");
+    return;
+  }
+
+  const { data: employees, error } = await db
+    .from("employees")
+    .select("*")
+    .eq("employment_status", "active");
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  if (!employees || employees.length === 0) {
+    alert("No active employees found");
+    return;
+  }
+
+  document.getElementById("payrollResult").innerHTML =
+    "Employees loaded: " + employees.length;
+}
 </script>
 </body>
 
