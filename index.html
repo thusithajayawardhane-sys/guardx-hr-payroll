@@ -968,32 +968,33 @@ async function calculatePayroll() {
         .maybeSingle();
       if (existingError) throw existingError;
 
+      const money2 = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
       const payrollData = {
         company_id: company.id,
         employee_id: emp.id,
         salary_month: monthStart,
-        basic_salary: basic,
-        overtime: overtime,
-        deductions: totalDeductions,
-        net_salary: netSalary,
+        basic_salary: money2(basic),
+        overtime: money2(overtime),
+        deductions: money2(totalDeductions),
+        net_salary: money2(netSalary),
         normal_ot_hours: normalOTHours,
         normal_ot_rate: normalRate,
-        normal_ot_amount: normalAmount,
+        normal_ot_amount: money2(normalAmount),
         extra_ot_hours: extraOTHours,
         extra_ot_rate: extraRate,
-        extra_ot_amount: extraAmount,
-        incentive: incentive,
-        stamp_duty: stampDuty,
-        epf_employee: employeeEPF,
-        epf_employer: employerEPF,
-        etf_employer: employerETF,
-        total_earnings: totalEarnings,
-        total_deductions: totalDeductions,
-        employee_epf: employeeEPF,
-        employer_epf: employerEPF,
-        employer_etf: employerETF,
+        extra_ot_amount: money2(extraAmount),
+        incentive: money2(incentive),
+        stamp_duty: money2(stampDuty),
+        epf_employee: money2(employeeEPF),
+        epf_employer: money2(employerEPF),
+        etf_employer: money2(employerETF),
+        total_earnings: money2(totalEarnings),
+        total_deductions: money2(totalDeductions),
+        employee_epf: money2(employeeEPF),
+        employer_epf: money2(employerEPF),
+        employer_etf: money2(employerETF),
         no_pay_days: noPayDays,
-        no_pay_amount: noPayAmount
+        no_pay_amount: money2(noPayAmount)
       };
 
       if (existing) {
@@ -1006,26 +1007,25 @@ async function calculatePayroll() {
 
       payrollRows.push({
         name: emp.full_name,
-        designation: emp.designation || "",
         address: emp.address || "",
         epfNo: emp.epf_number || "",
         companyName: company.company_name,
         month: month,
-        basic: basic,
+        basic: money2(basic),
         normalOTHours: normalOTHours,
-        normalOT: normalAmount,
+        normalOT: money2(normalAmount),
         extraOTHours: extraOTHours,
-        extraOT: extraAmount,
+        extraOT: money2(extraAmount),
         noPayDays: noPayDays,
-        noPayAmount: noPayAmount,
-        incentive: incentive,
-        stampDuty: stampDuty,
-        employeeEPF: employeeEPF,
-        employerEPF: employerEPF,
-        employerETF: employerETF,
-        totalEarnings: totalEarnings,
-        totalDeductions: totalDeductions,
-        net: netSalary
+        noPayAmount: money2(noPayAmount),
+        incentive: money2(incentive),
+        stampDuty: money2(stampDuty),
+        employeeEPF: money2(employeeEPF),
+        employerEPF: money2(employerEPF),
+        employerETF: money2(employerETF),
+        totalEarnings: money2(totalEarnings),
+        totalDeductions: money2(totalDeductions),
+        net: money2(netSalary)
       });
     }
 
@@ -1081,6 +1081,10 @@ ws["!cols"] = [
   { wch: 28 },
   { wch: 22 }
 ];
+for (let r = 5; r < rows.length; r++) {
+  const cell = ws[XLSX.utils.encode_cell({ r, c: 1 })];
+  if (cell && typeof cell.v === "number") cell.z = "#,##0.00";
+}
 
 const sheetName = ("Employee" + (index + 1)).substring(0, 31);
 XLSX.utils.book_append_sheet(wb, ws, sheetName);
@@ -1091,171 +1095,120 @@ XLSX.utils.book_append_sheet(wb, ws, sheetName);
   XLSX.writeFile(wb, "GuardX_Payroll.xlsx");
 }
 
+function formatLKR(value) {
+  const amount = Number(value ?? 0);
+  return (Number.isFinite(amount) ? amount : 0).toLocaleString("en-LK", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
 function downloadPDF() {
   if (!payrollRows.length) {
     alert("Please calculate payroll first");
     return;
   }
 
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert("PDF library could not load. Please refresh and try again.");
+    return;
+  }
+
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF();
-  const money = value => "LKR " + Number(value || 0).toLocaleString("en-LK", {
-    minimumFractionDigits: 2, maximumFractionDigits: 2
-  });
-
-  function amountInWords(value) {
-    const ones = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
-    const tens = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
-    function underThousand(n) {
-      let out = "";
-      if (n >= 100) {
-        out += ones[Math.floor(n / 100)] + " Hundred";
-        n %= 100;
-        if (n) out += " ";
-      }
-      if (n >= 20) {
-        out += tens[Math.floor(n / 10)];
-        if (n % 10) out += " " + ones[n % 10];
-      } else if (n > 0 || !out) out += ones[n];
-      return out;
-    }
-    function wholeNumber(n) {
-      if (!n) return "Zero";
-      const units = [[1000000000,"Billion"],[1000000,"Million"],[1000,"Thousand"],[1,""]];
-      const parts = [];
-      for (const [size, label] of units) {
-        if (n >= size) {
-          const chunk = Math.floor(n / size);
-          n %= size;
-          parts.push(underThousand(chunk) + (label ? " " + label : ""));
-        }
-      }
-      return parts.join(" ");
-    }
-    const centsTotal = Math.round(Number(value || 0) * 100);
-    const rupees = Math.floor(centsTotal / 100);
-    const cents = centsTotal % 100;
-    return wholeNumber(rupees) + " Rupees" +
-      (cents ? " and " + underThousand(cents) + " Cents Only" : " Only");
-  }
-
-  function cell(x, y, w, h, label, value, opts = {}) {
-    doc.setDrawColor(90, 90, 90);
-    if (opts.fill) {
-      doc.setFillColor(232, 235, 239);
-      doc.rect(x, y, w, h, "FD");
-    } else doc.rect(x, y, w, h);
-    doc.setFont("helvetica", opts.bold ? "bold" : "normal");
-    doc.setFontSize(opts.size || 9);
-    if (label) doc.text(String(label), x + 3, y + h / 2 + 1.5);
-    if (value !== undefined && value !== null && value !== "")
-      doc.text(String(value), x + w - 3, y + h / 2 + 1.5, { align: "right" });
-  }
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   payrollRows.forEach((emp, index) => {
     if (index > 0) doc.addPage();
 
-    doc.setDrawColor(35, 35, 35);
-    doc.setLineWidth(0.6);
-    doc.rect(12, 12, 186, 25);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(19);
-    doc.text(String(emp.companyName || "GuardX Security Solutions"), 105, 23, { align: "center" });
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(16);
-    doc.text("SALARY SLIP", 105, 49, { align: "center" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const left = 15;
+    const right = pageWidth - 15;
+    let y = 18;
 
-    doc.setFontSize(9);
+    // Professional salary-slip header
+    doc.setFillColor(20, 42, 64);
+    doc.roundedRect(left, y, right - left, 25, 3, 3, "F");
+    doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
-    doc.text("Employee Name:", 18, 64);
+    doc.setFontSize(17);
+    doc.text(String(emp.companyName || "Company"), pageWidth / 2, y + 10, { align: "center" });
     doc.setFont("helvetica", "normal");
-    doc.text(String(emp.name || ""), 52, 64);
-    doc.setFont("helvetica", "bold");
-    doc.text("Designation:", 18, 73);
-    doc.setFont("helvetica", "normal");
-    doc.text(String(emp.designation || "-"), 52, 73);
-    doc.setFont("helvetica", "bold");
-    doc.text("EPF Number:", 18, 82);
-    doc.setFont("helvetica", "normal");
-    doc.text(String(emp.epfNo || "-"), 52, 82);
-    doc.setFont("helvetica", "bold");
-    doc.text("Month:", 112, 82);
-    doc.setFont("helvetica", "normal");
-    doc.text(String(emp.month || "").slice(5, 7), 126, 82);
-    doc.setFont("helvetica", "bold");
-    doc.text("Year:", 151, 82);
-    doc.setFont("helvetica", "normal");
-    doc.text(String(emp.month || "").slice(0, 4), 163, 82);
+    doc.setFontSize(10);
+    doc.text("SALARY SLIP", pageWidth / 2, y + 17, { align: "center" });
 
-    const x1 = 15, x2 = 105, rowH = 10, top = 94;
-    cell(x1, top, 45, rowH, "EARNINGS", "", { bold: true, fill: true, size: 10 });
-    cell(x1 + 45, top, 45, rowH, "", "", { bold: true, fill: true });
-    cell(x2, top, 45, rowH, "DEDUCTIONS", "", { bold: true, fill: true, size: 10 });
-    cell(x2 + 45, top, 45, rowH, "", "", { bold: true, fill: true });
+    y += 33;
+    doc.setTextColor(35, 45, 55);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("Payroll Month:", left, y);
+    doc.setFont("helvetica", "normal");
+    doc.text(String(emp.month || ""), left + 32, y);
+    doc.text("Currency: LKR", right, y, { align: "right" });
 
-    const earnings = [
-      ["Basic Salary", money(emp.basic)],
-      ["Normal OT", money(emp.normalOT)],
-      ["Extra OT", money(emp.extraOT)],
-      ["Incentive", money(emp.incentive)]
+    y += 10;
+    const details = [
+      ["Employee Name", emp.name || ""],
+      ["Address", emp.address || ""],
+      ["EPF Number", emp.epfNo || ""],
+      ["Basic Salary", formatLKR(emp.basic)],
+      ["Normal OT Hours", Number(emp.normalOTHours || 0).toFixed(2)],
+      ["Normal OT Amount", formatLKR(emp.normalOT)],
+      ["Extra OT Hours", Number(emp.extraOTHours || 0).toFixed(2)],
+      ["Extra OT Amount", formatLKR(emp.extraOT)],
+      ["No Pay Days", Number(emp.noPayDays || 0).toFixed(2)],
+      ["No Pay Amount", formatLKR(emp.noPayAmount)],
+      ["Incentive", formatLKR(emp.incentive)],
+      ["Stamp Duty", formatLKR(emp.stampDuty)],
+      ["Employee EPF 8%", formatLKR(emp.employeeEPF)],
+      ["Employer EPF 12%", formatLKR(emp.employerEPF)],
+      ["Employer ETF 3%", formatLKR(emp.employerETF)],
+      ["Total Earnings", formatLKR(emp.totalEarnings)],
+      ["Total Deductions", formatLKR(emp.totalDeductions)],
+      ["Net Salary", formatLKR(emp.net)]
     ];
-    const deductions = [
-      ["Employee EPF 8%", money(emp.employeeEPF)],
-      ["No Pay", money(emp.noPayAmount)],
-      ["Stamp Duty", money(emp.stampDuty)],
-      ["Other Deductions", money(0)]
-    ];
-    for (let i = 0; i < 4; i++) {
-      const y = top + rowH + i * rowH;
-      cell(x1, y, 45, rowH, earnings[i][0], "");
-      cell(x1 + 45, y, 45, rowH, "", earnings[i][1]);
-      cell(x2, y, 45, rowH, deductions[i][0], "");
-      cell(x2 + 45, y, 45, rowH, "", deductions[i][1]);
-    }
 
-    const totalY = top + rowH * 5;
-    cell(x1, totalY, 45, rowH, "TOTAL EARNINGS", "", { bold: true, fill: true });
-    cell(x1 + 45, totalY, 45, rowH, "", money(emp.totalEarnings), { bold: true, fill: true });
-    cell(x2, totalY, 45, rowH, "TOTAL DEDUCTIONS", "", { bold: true, fill: true });
-    cell(x2 + 45, totalY, 45, rowH, "", money(emp.totalDeductions), { bold: true, fill: true });
+    const tableX = left;
+    const tableW = right - left;
+    const labelW = 112;
+    const rowH = 8.2;
 
-    const netY = totalY + rowH;
-    cell(x1, netY, 90, rowH, "EMPLOYER CONTRIBUTIONS (not deducted)", "", { size: 8 });
-    cell(x2, netY, 45, rowH, "NET SALARY", "", { bold: true, fill: true, size: 10 });
-    cell(x2 + 45, netY, 45, rowH, "", money(emp.net), { bold: true, fill: true, size: 10 });
-
+    // Table heading
+    doc.setFillColor(226, 235, 242);
+    doc.rect(tableX, y, tableW, 9, "F");
+    doc.setDrawColor(160, 174, 185);
+    doc.rect(tableX, y, tableW, 9);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.text("Amount in Words:", 18, 177);
-    doc.setFont("helvetica", "normal");
-    doc.text(amountInWords(emp.net), 52, 177, { maxWidth: 145 });
+    doc.setFontSize(10);
+    doc.setTextColor(25, 40, 55);
+    doc.text("DESCRIPTION", tableX + 4, y + 6);
+    doc.text("AMOUNT", tableX + tableW - 4, y + 6, { align: "right" });
+    y += 9;
 
+    details.forEach(([label, value]) => {
+      const isSummary = ["Total Earnings", "Total Deductions", "Net Salary"].includes(label);
+      if (isSummary) {
+        doc.setFillColor(label === "Net Salary" ? 220 : 242, label === "Net Salary" ? 245 : 246, label === "Net Salary" ? 232 : 249);
+        doc.rect(tableX, y, tableW, rowH, "F");
+      }
+      doc.setDrawColor(190, 199, 207);
+      doc.rect(tableX, y, tableW, rowH);
+      doc.line(tableX + labelW, y, tableX + labelW, y + rowH);
+      doc.setFont("helvetica", isSummary ? "bold" : "normal");
+      doc.setFontSize(9.5);
+      doc.setTextColor(35, 45, 55);
+      doc.text(String(label), tableX + 4, y + 5.5);
+      doc.text(String(value ?? ""), tableX + tableW - 4, y + 5.5, { align: "right" });
+      y += rowH;
+    });
+
+    y += 8;
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
-    doc.text("Employer EPF 12%: " + money(emp.employerEPF), 18, 190);
-    doc.text("Employer ETF 3%: " + money(emp.employerETF), 110, 190);
-
-    doc.setFontSize(9);
-    doc.setFont("helvetica", "bold");
-    doc.text("Cheque / Transfer Ref:", 18, 211);
-    doc.line(58, 212, 100, 212);
-    doc.text("Payment Date:", 18, 223);
-    doc.line(47, 224, 100, 224);
-    doc.text("Bank Name:", 112, 211);
-    doc.line(135, 212, 190, 212);
-
-    doc.setDrawColor(70, 70, 70);
-    doc.line(22, 263, 88, 263);
-    doc.line(122, 263, 188, 263);
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(9);
-    doc.text("Employee Signature", 55, 270, { align: "center" });
-    doc.text("Director", 155, 270, { align: "center" });
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
-    doc.text("Generated by GuardX HR Payroll", 105, 287, { align: "center" });
+    doc.setTextColor(110, 120, 130);
+    doc.text("Generated by GuardX HR Payroll", pageWidth / 2, y, { align: "center" });
   });
 
-  doc.save("GuardX_Salary_Slips.pdf");
+  doc.save("GuardX_Payroll.pdf");
 }
 </script>
 </body>
