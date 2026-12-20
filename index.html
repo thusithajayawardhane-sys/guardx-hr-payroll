@@ -802,6 +802,7 @@ async function saveManualAttendance() {
   }
 }
 async function calculatePayroll() {
+  const result = document.getElementById("payrollResult");
   const month = document.getElementById("payrollMonth").value;
 
   if (!month) {
@@ -809,23 +810,154 @@ async function calculatePayroll() {
     return;
   }
 
-  const { data: employees, error } = await db
-    .from("employees")
-    .select("*")
-    .eq("employment_status", "active");
+  result.textContent = "Calculating payroll...";
 
-  if (error) {
-    alert(error.message);
-    return;
+  try {
+    const { data: authData, error: authError } =
+      await db.auth.getUser();
+
+    if (authError || !authData.user) {
+      throw new Error("Please login first");
+    }
+
+    const { data: company, error: companyError } = await db
+      .from("companies")
+      .select("id, company_name")
+      .eq("auth_user_id", authData.user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (companyError) throw companyError;
+    if (!company) throw new Error("Company not found");
+
+    const { data: settings, error: settingsError } = await db
+      .from("company_settings")
+      .select("*")
+      .eq("company_id", company.id)
+      .maybeSingle();
+
+    if (settingsError) throw settingsError;
+
+    const { data: employees, error: employeeError } = await db
+      .from("employees")
+      .select("*")
+      .eq("company_id", company.id)
+      .eq("employment_status", "active");
+
+    if (employeeError) throw employeeError;
+    if (!employees || employees.length === 0) {
+      throw new Error("No active employees found");
+    }
+
+    const normalRate = Number(
+      document.getElementById("normalOTRate").value
+    );
+
+    const extraRate = Number(
+      document.getElementById("extraOTRate").value
+    );
+
+    const incentive = Number(
+      document.getElementById("incentive").value || 0
+    );
+
+    const stampDuty = Number(
+      document.getElementById("stampDuty").value || 0
+    );
+
+    const normalHours = Number(
+      document.getElementById("normalOTHours").value || 0
+    );
+
+    const extraHours = Number(
+      document.getElementById("extraOTHours").value || 0
+    );
+
+    const payrollRows = [];
+
+    for (const emp of employees) {
+      const basic = Number(emp.basic_salary || 0);
+
+      const normalAmount = normalHours * normalRate;
+      const extraAmount = extraHours * extraRate;
+      const overtime = normalAmount + extraAmount;
+
+      const totalEarnings = basic + overtime + incentive;
+
+      const employeeEPF = basic * 0.08;
+      const employerEPF = basic * 0.12;
+      const employerETF = basic * 0.03;
+
+      const totalDeductions = employeeEPF + stampDuty;
+      const netSalary = totalEarnings - totalDeductions;
+
+      const { data: existing, error: existingError } = await db
+        .from("payroll")
+        .select("id")
+        .eq("company_id", company.id)
+        .eq("employee_id", emp.id)
+        .eq("salary_month", month + "-01")
+        .maybeSingle();
+
+      if (existingError) throw existingError;
+
+      const payrollData = {
+        company_id: company.id,
+        employee_id: emp.id,
+        salary_month: month + "-01",
+        basic_salary: basic,
+        overtime: overtime,
+        deductions: totalDeductions,
+        net_salary: netSalary,
+        normal_ot_hours: normalHours,
+        normal_ot_rate: normalRate,
+        normal_ot_amount: normalAmount,
+        extra_ot_hours: extraHours,
+        extra_ot_rate: extraRate,
+        extra_ot_amount: extraAmount,
+        incentive: incentive,
+        stamp_duty: stampDuty,
+        epf_employee: employeeEPF,
+        epf_employer: employerEPF,
+        etf_employer: employerETF,
+        total_earnings: totalEarnings,
+        total_deductions: totalDeductions,
+        employee_epf: employeeEPF,
+        employer_epf: employerEPF,
+        employer_etf: employerETF
+      };
+
+      if (existing) {
+        const { error } = await db
+          .from("payroll")
+          .update(payrollData)
+          .eq("id", existing.id);
+
+        if (error) throw error;
+      } else {
+        const { error } = await db
+          .from("payroll")
+          .insert(payrollData);
+
+        if (error) throw error;
+      }
+
+      payrollRows.push({
+        name: emp.full_name,
+        basic: basic,
+        net: netSalary
+      });
+    }
+
+    result.innerHTML =
+      "<h3>" + company.company_name + "</h3>" +
+      "<p>Payroll Month: " + month + "</p>" +
+      "<p>Employees Processed: " + payrollRows.length + "</p>" +
+      "<p>Payroll Saved Successfully!</p>";
+
+  } catch (error) {
+    result.textContent = "Payroll Error: " + error.message;
   }
-
-  if (!employees || employees.length === 0) {
-    alert("No active employees found");
-    return;
-  }
-
-  document.getElementById("payrollResult").innerHTML =
-    "Employees loaded: " + employees.length;
 }
 </script>
 </body>
