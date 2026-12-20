@@ -1049,10 +1049,14 @@ y += 12;
     ];
 
     details.forEach(([label, value]) => {
-      doc.text(label + ": " + value, 20, y);
-      y += 10;
-    });
-  });
+  doc.rect(15, y - 6, 180, 10);
+  doc.line(135, y - 6, 135, y + 4);
+
+  doc.text(String(label), 20, y);
+  doc.text(String(value), 140, y);
+
+  y += 10;
+});
 
   doc.save("GuardX_Payroll.pdf");
 }
