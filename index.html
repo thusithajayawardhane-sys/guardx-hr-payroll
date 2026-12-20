@@ -967,6 +967,32 @@ async function calculatePayroll() {
   } catch (error) {
     result.textContent = "Payroll Error: " + error.message;
   }
+}function downloadExcel() {
+  if (!payrollRows.length) {
+    alert("Please calculate payroll first");
+    return;
+  }
+
+  const rows = payrollRows.map(emp => ({
+    "Employee Name": emp.name,
+    "Basic Salary": emp.basic,
+    "Normal OT": emp.normalOT,
+    "Extra OT": emp.extraOT,
+    "Incentive": emp.incentive,
+    "Stamp Duty": emp.stampDuty,
+    "Employee EPF 8%": emp.employeeEPF,
+    "Employer EPF 12%": emp.employerEPF,
+    "Employer ETF 3%": emp.employerETF,
+    "Total Earnings": emp.totalEarnings,
+    "Total Deductions": emp.totalDeductions,
+    "Net Salary": emp.net
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Payroll");
+
+  XLSX.writeFile(wb, "GuardX_Payroll.xlsx");
 }
 </script>
 </body>
