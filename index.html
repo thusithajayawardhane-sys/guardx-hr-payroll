@@ -437,7 +437,33 @@ async function loadEmployees(){
   item.appendChild(deleteBtn);
 
   list.appendChild(item);
-});
+});let editingEmployeeId = null;
+
+async function editEmployee(id) {
+  const { data, error } = await db
+    .from("employees")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (error) {
+    msg.textContent = error.message;
+    return;
+  }
+
+  editingEmployeeId = id;
+
+  document.getElementById("empNo").value = data.employee_no || "";
+  document.getElementById("empName").value = data.full_name || "";
+  document.getElementById("epfNo").value = data.epf_number || "";
+  document.getElementById("nic").value = data.nic || "";
+  document.getElementById("phone").value = data.phone || "";
+  document.getElementById("designation").value = data.designation || "";
+  document.getElementById("joinedDate").value = data.joined_date || "";
+  document.getElementById("salary").value = data.basic_salary || "";
+
+  msg.textContent = "Edit Employee Details";
+}
 async function deleteEmployee(id) {
   if (!confirm("Delete this employee?")) return;
 
