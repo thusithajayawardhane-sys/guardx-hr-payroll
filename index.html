@@ -1040,7 +1040,6 @@ async function calculatePayroll() {
 
       payrollRows.push({
         name: emp.full_name,
-        designation: emp.designation || "",
         address: emp.address || "",
         epfNo: emp.epf_number || "",
         companyName: company.company_name,
@@ -1094,6 +1093,7 @@ payrollRows.forEach((emp, index) => {
   ["Normal OT Hours", emp.normalOTHours],
   ["Normal OT Amount", emp.normalOT],
   ["Extra OT Hours", emp.extraOTHours],
+  ["Total OT Hours", Number(emp.normalOTHours || 0) + Number(emp.extraOTHours || 0)],
   ["Extra OT Amount", emp.extraOT],
   ["No Pay Days", emp.noPayDays],
   ["No Pay Amount", emp.noPayAmount],
@@ -1137,111 +1137,114 @@ function formatLKR(value) {
   });
 }
 
-function amountInWordsLKR(value) {
-  const n = Math.round((Number(value) || 0) * 100) / 100;
-  const whole = Math.floor(n);
-  const cents = Math.round((n - whole) * 100);
-  const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
-  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-  function underThousand(num) {
-    let out = "";
-    if (num >= 100) { out += ones[Math.floor(num / 100)] + " Hundred"; num %= 100; if (num) out += " "; }
-    if (num >= 20) { out += tens[Math.floor(num / 10)]; num %= 10; if (num) out += " " + ones[num]; }
-    else if (num > 0) out += ones[num];
-    return out;
-  }
-  function integerWords(num) {
-    if (!num) return "Zero";
-    const units = [[1000000000, "Billion"], [1000000, "Million"], [1000, "Thousand"], [1, ""]];
-    const parts = [];
-    for (const [size, name] of units) {
-      const chunk = Math.floor(num / size);
-      if (chunk) { parts.push(underThousand(chunk) + (name ? " " + name : "")); num %= size; }
-    }
-    return parts.join(" ");
-  }
-  return integerWords(whole) + " Rupees" + (cents ? " and " + underThousand(cents) + " Cents" : " Only");
-}
-
 function downloadPDF() {
-  if (!payrollRows.length) { alert("Please calculate payroll first"); return; }
-  if (!window.jspdf || !window.jspdf.jsPDF) { alert("PDF library could not load. Please refresh and try again."); return; }
+  if (!payrollRows.length) {
+    alert("Please calculate payroll first");
+    return;
+  }
+
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert("PDF library could not load. Please refresh and try again.");
+    return;
+  }
+
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+
   payrollRows.forEach((emp, index) => {
     if (index > 0) doc.addPage();
-    const W = doc.internal.pageSize.getWidth();
-    const left = 14, right = W - 14, width = right - left;
-    let y = 15;
-    const money = v => formatLKR(v);
-    // Classic salary-slip heading
-    doc.setDrawColor(30, 30, 30); doc.setLineWidth(0.7); doc.rect(8, 8, W - 16, 281);
-    doc.setTextColor(20, 20, 20); doc.setFont("helvetica", "bold"); doc.setFontSize(21);
-    doc.text(String(emp.companyName || "Company Name"), W / 2, y + 12, { align: "center" });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9);
-    if (emp.companyAddress) doc.text(String(emp.companyAddress), W / 2, y + 18, { align: "center" });
-    doc.setFont("helvetica", "bold"); doc.setFontSize(17);
-    doc.text("Salary Slip", W / 2, y + 35, { align: "center" });
-    y += 49;
-    doc.setFontSize(10); doc.setFont("helvetica", "bold");
-    doc.text("Employee Name:", left + 4, y); doc.setFont("helvetica", "normal"); doc.text(String(emp.name || ""), left + 36, y);
-    doc.setFont("helvetica", "bold"); doc.text("EPF No.:", left + 4, y + 7); doc.setFont("helvetica", "normal"); doc.text(String(emp.epfNo || ""), left + 36, y + 7);
-    doc.setFont("helvetica", "bold"); doc.text("Designation:", left + 4, y + 14); doc.setFont("helvetica", "normal"); doc.text(String(emp.designation || ""), left + 36, y + 14);
-    doc.setFont("helvetica", "bold"); doc.text("Month:", left + 4, y + 21); doc.setFont("helvetica", "normal"); doc.text(String(emp.month || ""), left + 19, y + 21);
-    doc.setFont("helvetica", "bold"); doc.text("Year:", left + 105, y + 21); doc.setFont("helvetica", "normal"); doc.text(String((emp.month || "").split("-")[0] || ""), left + 118, y + 21);
-    y += 30;
 
-    const gap = 3, colW = (width - gap) / 2, xL = left, xR = left + colW + gap;
-    const rowH = 9;
-    const earnings = [
-      ["Basic Salary", money(emp.basic)],
-      ["Normal OT", money(emp.normalOT)],
-      ["Extra OT", money(emp.extraOT)],
-      ["Incentive", money(emp.incentive)]
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const left = 15;
+    const right = pageWidth - 15;
+    let y = 18;
+
+    // Professional salary-slip header
+    doc.setFillColor(20, 42, 64);
+    doc.roundedRect(left, y, right - left, 25, 3, 3, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(17);
+    doc.text(String(emp.companyName || "Company"), pageWidth / 2, y + 10, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text("SALARY SLIP", pageWidth / 2, y + 17, { align: "center" });
+
+    y += 33;
+    doc.setTextColor(35, 45, 55);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("Payroll Month:", left, y);
+    doc.setFont("helvetica", "normal");
+    doc.text(String(emp.month || ""), left + 32, y);
+    doc.text("Currency: LKR", right, y, { align: "right" });
+
+    y += 10;
+    const details = [
+      ["Employee Name", emp.name || ""],
+      ["Address", emp.address || ""],
+      ["EPF Number", emp.epfNo || ""],
+      ["Basic Salary", formatLKR(emp.basic)],
+      ["Normal OT Hours", Number(emp.normalOTHours || 0).toFixed(2)],
+      ["Normal OT Amount", formatLKR(emp.normalOT)],
+      ["Extra OT Hours", Number(emp.extraOTHours || 0).toFixed(2)],
+      ["Total OT Hours", (Number(emp.normalOTHours || 0) + Number(emp.extraOTHours || 0)).toFixed(2)],
+      ["Extra OT Amount", formatLKR(emp.extraOT)],
+      ["No Pay Days", Number(emp.noPayDays || 0).toFixed(2)],
+      ["No Pay Amount", formatLKR(emp.noPayAmount)],
+      ["Incentive", formatLKR(emp.incentive)],
+      ["Stamp Duty", formatLKR(emp.stampDuty)],
+      ["Employee EPF 8%", formatLKR(emp.employeeEPF)],
+      ["Employer EPF 12%", formatLKR(emp.employerEPF)],
+      ["Employer ETF 3%", formatLKR(emp.employerETF)],
+      ["Total Earnings", formatLKR(emp.totalEarnings)],
+      ["Total Deductions", formatLKR(emp.totalDeductions)],
+      ["Net Salary", formatLKR(emp.net)]
     ];
-    const deductions = [
-      ["No Pay", money(emp.noPayAmount)],
-      ["Employee EPF 8%", money(emp.employeeEPF)],
-      ["Stamp Duty", money(emp.stampDuty)],
-      ["Other Deductions", money(emp.otherDeductions || 0)]
-    ];
-    function drawTable(x, title, rows, totalLabel, totalValue) {
-      doc.setFillColor(222, 222, 222); doc.rect(x, y, colW, 9, "F");
-      doc.setDrawColor(90, 90, 90); doc.rect(x, y, colW, 9);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(title, x + 3, y + 6);
-      doc.text("Amount (LKR)", x + colW - 3, y + 6, { align: "right" });
-      let yy = y + 9;
-      rows.forEach(([label, value]) => {
-        doc.rect(x, yy, colW, rowH); doc.line(x + colW * 0.61, yy, x + colW * 0.61, yy + rowH);
-        doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
-        doc.text(label, x + 2, yy + 5.8); doc.text(String(value), x + colW - 2, yy + 5.8, { align: "right" }); yy += rowH;
-      });
-      doc.setFillColor(235, 235, 235); doc.rect(x, yy, colW, 10, "F"); doc.rect(x, yy, colW, 10);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-      doc.text(totalLabel, x + 2, yy + 6.5); doc.text(money(totalValue), x + colW - 2, yy + 6.5, { align: "right" });
-    }
-    drawTable(xL, "EARNINGS", earnings, "Total Earnings", emp.totalEarnings);
-    drawTable(xR, "DEDUCTIONS", deductions, "Total Deductions", emp.totalDeductions);
-    y += 9 + (earnings.length * rowH) + 10 + 4;
-    // Net salary highlight
-    doc.setFillColor(215, 220, 225); doc.rect(xR, y, colW, 12, "F"); doc.setDrawColor(70, 70, 70); doc.rect(xR, y, colW, 12);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("NET SALARY", xR + 3, y + 8); doc.text(money(emp.net), xR + colW - 3, y + 8, { align: "right" });
-    y += 23;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-    const words = amountInWordsLKR(emp.net);
-    doc.text(words, left + 2, y, { maxWidth: width - 4 });
-    y += 20;
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8);
-    doc.text("Employer EPF 12%: " + money(emp.employerEPF) + "     Employer ETF 3%: " + money(emp.employerETF), left + 2, y);
-    y = 260;
-    doc.setDrawColor(80, 80, 80); doc.line(left + 8, y, left + 78, y); doc.line(right - 78, y, right - 8, y);
-    doc.setFont("helvetica", "italic"); doc.setFontSize(9);
-    doc.text("Employee Signature", left + 43, y + 7, { align: "center" });
-    doc.text("Director", right - 43, y + 7, { align: "center" });
+
+    const tableX = left;
+    const tableW = right - left;
+    const labelW = 112;
+    const rowH = 8.2;
+
+    // Table heading
+    doc.setFillColor(226, 235, 242);
+    doc.rect(tableX, y, tableW, 9, "F");
+    doc.setDrawColor(160, 174, 185);
+    doc.rect(tableX, y, tableW, 9);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(25, 40, 55);
+    doc.text("DESCRIPTION", tableX + 4, y + 6);
+    doc.text("AMOUNT", tableX + tableW - 4, y + 6, { align: "right" });
+    y += 9;
+
+    details.forEach(([label, value]) => {
+      const isSummary = ["Total Earnings", "Total Deductions", "Net Salary"].includes(label);
+      if (isSummary) {
+        doc.setFillColor(label === "Net Salary" ? 220 : 242, label === "Net Salary" ? 245 : 246, label === "Net Salary" ? 232 : 249);
+        doc.rect(tableX, y, tableW, rowH, "F");
+      }
+      doc.setDrawColor(190, 199, 207);
+      doc.rect(tableX, y, tableW, rowH);
+      doc.line(tableX + labelW, y, tableX + labelW, y + rowH);
+      doc.setFont("helvetica", isSummary ? "bold" : "normal");
+      doc.setFontSize(9.5);
+      doc.setTextColor(35, 45, 55);
+      doc.text(String(label), tableX + 4, y + 5.5);
+      doc.text(String(value ?? ""), tableX + tableW - 4, y + 5.5, { align: "right" });
+      y += rowH;
+    });
+
+    y += 8;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(110, 120, 130);
+    doc.text("Generated by GuardX HR Payroll", pageWidth / 2, y, { align: "center" });
   });
+
   doc.save("GuardX_Payroll.pdf");
 }
-
 </script>
 </body>
 
