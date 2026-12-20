@@ -184,7 +184,7 @@ async function adminLogin(){
   let loginInput = document.getElementById("email").value.trim();
 let email = loginInput.includes("@")
   ? loginInput
-  : `$DIL0@guardx.local`;
+  : `${loginInput.toLowerCase()}@guardx.local`;
   const password=document.getElementById("password").value;
 
   
