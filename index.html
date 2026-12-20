@@ -438,7 +438,22 @@ async function loadEmployees(){
 
   list.appendChild(item);
 });
+async function deleteEmployee(id) {
+  if (!confirm("Delete this employee?")) return;
 
+  const { error } = await db
+    .from("employees")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    msg.textContent = "Delete Error: " + error.message;
+    return;
+  }
+
+  msg.textContent = "Employee Deleted Successfully!";
+  loadEmployees();
+}
 </script>
 </body>
 
