@@ -538,7 +538,8 @@ if (employeeSelect) {
   details.textContent =
     "Employee No: " + emp.employee_no +
     " | Name: " + emp.full_name +
-    " | EPF: " + (emp.epf_number || "-") +
+    " | EPF No: " + (emp.epf_number || "-") +
+    " | Designation: " + (emp.designation || "-") +
     " | Salary: " + emp.basic_salary;
 
   const editBtn = document.createElement("button");
@@ -1185,10 +1186,11 @@ function downloadPDF() {
     y += 49;
     doc.setFontSize(10); doc.setFont("helvetica", "bold");
     doc.text("Employee Name:", left + 4, y); doc.setFont("helvetica", "normal"); doc.text(String(emp.name || ""), left + 36, y);
-    doc.setFont("helvetica", "bold"); doc.text("Designation:", left + 4, y + 7); doc.setFont("helvetica", "normal"); doc.text(String(emp.designation || ""), left + 36, y + 7);
-    doc.setFont("helvetica", "bold"); doc.text("Month:", left + 4, y + 14); doc.setFont("helvetica", "normal"); doc.text(String(emp.month || ""), left + 19, y + 14);
-    doc.setFont("helvetica", "bold"); doc.text("Year:", left + 105, y + 14); doc.setFont("helvetica", "normal"); doc.text(String((emp.month || "").split("-")[0] || ""), left + 118, y + 14);
-    y += 23;
+    doc.setFont("helvetica", "bold"); doc.text("Designation:", left + 4, y + 7); doc.setFont("helvetica", "normal"); doc.text(String(emp.designation || "-"), left + 36, y + 7);
+    doc.setFont("helvetica", "bold"); doc.text("EPF No:", left + 4, y + 14); doc.setFont("helvetica", "normal"); doc.text(String(emp.epfNo || "-"), left + 36, y + 14);
+    doc.setFont("helvetica", "bold"); doc.text("Month:", left + 4, y + 21); doc.setFont("helvetica", "normal"); doc.text(String(emp.month || ""), left + 19, y + 21);
+    doc.setFont("helvetica", "bold"); doc.text("Year:", left + 105, y + 21); doc.setFont("helvetica", "normal"); doc.text(String((emp.month || "").split("-")[0] || ""), left + 118, y + 21);
+    y += 30;
 
     const gap = 3, colW = (width - gap) / 2, xL = left, xR = left + colW + gap;
     const rowH = 9;
