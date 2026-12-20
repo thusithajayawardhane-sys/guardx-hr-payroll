@@ -1013,7 +1013,7 @@ function downloadPDF() {
 
   payrollRows.forEach((emp, index) => {
     if (index > 0) doc.addPage();
-
+let y = 20;
     doc.setFontSize(18);
 doc.text(emp.companyName, 105, y, { align: "center" });
 
