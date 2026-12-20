@@ -998,7 +998,9 @@ payrollRows.forEach((emp, index) => {
   
 
   XLSX.writeFile(wb, "GuardX_Payroll.xlsx");
-}function downloadPDF() {
+}
+
+function downloadPDF() {
   if (!payrollRows.length) {
     alert("Please calculate payroll first");
     return;
