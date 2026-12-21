@@ -5,9 +5,73 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GuardX HR Payroll</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+const guardXAnalysisCharts={};
+function destroyAnalysisChart(id){if(guardXAnalysisCharts[id]){guardXAnalysisCharts[id].destroy();delete guardXAnalysisCharts[id];}}
+function drawAnalysisChart(id,type,labels,datasets,options={}){
+ const canvas=document.getElementById(id);if(!canvas||!window.Chart)return;
+ destroyAnalysisChart(id);
+ guardXAnalysisCharts[id]=new Chart(canvas,{type,data:{labels,datasets},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:type!=="bar",position:"bottom"}},scales:type==="doughnut"?{}:{y:{beginAtZero:true}},...options}});
+}
+async function loadAnalysis(){
+ const output=document.getElementById("analysisMessage"),month=document.getElementById("analysisMonth").value;
+ if(!month){output.textContent="Please select an analysis month.";return;}
+ if(!window.Chart){output.textContent="Chart library could not load. Check your internet connection and refresh.";return;}
+ output.textContent="Loading analysis...";
+ try{
+  const {data:userData,error:userError}=await db.auth.getUser();
+  if(userError||!userData.user)throw new Error("Please login again.");
+  const {data:company,error:companyError}=await db.from("companies").select("id")
+   .eq("auth_user_id",userData.user.id).eq("is_active",true).maybeSingle();
+  if(companyError)throw companyError;if(!company)throw new Error("Active company not found.");
+  const [yr,mo]=month.split("-").map(Number),start=month+"-01",end=new Date(Date.UTC(yr,mo,1)).toISOString().slice(0,10);
+  const [empRes,payRes]=await Promise.all([
+   db.from("employees").select("id,employee_no,full_name").eq("company_id",company.id).order("employee_no"),
+   db.from("payroll").select("*").eq("company_id",company.id).eq("salary_month",start)
+  ]);
+  if(empRes.error)throw empRes.error;if(payRes.error)throw payRes.error;
+  const employees=empRes.data||[],pays=payRes.data||[],ids=employees.map(e=>e.id);
+  let attendance=[];
+  if(ids.length){const a=await db.from("attendance").select("employee_id,attendance_date,check_in,check_out")
+   .in("employee_id",ids).gte("attendance_date",start).lt("attendance_date",end);if(a.error)throw a.error;attendance=a.data||[];}
+  const sum=(key,alt)=>pays.reduce((v,p)=>v+Number(p[key]??(alt?p[alt]:0)??0),0);
+  const basic=sum("basic_salary"),ot=sum("overtime"),incentive=sum("incentive"),deductions=sum("total_deductions","deductions");
+  const otHours=sum("normal_ot_hours")+sum("extra_ot_hours"),net=sum("net_salary");
+  document.getElementById("anaEmployees").textContent=employees.length;
+  document.getElementById("anaNet").textContent=net.toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
+  document.getElementById("anaOT").textContent=otHours.toFixed(2);
+  document.getElementById("anaAttendance").textContent=attendance.length;
+  drawAnalysisChart("salaryAnalysisChart","doughnut",["Basic Salary","Overtime","Incentive","Deductions"],
+   [{data:[basic,ot,incentive,deductions],backgroundColor:["#1769aa","#13a89e","#f0b44c","#d96b6b"],borderWidth:0}],
+   {plugins:{legend:{position:"bottom"}}});
+  const daily={};attendance.forEach(a=>{const d=String(a.attendance_date||"").slice(8,10);if(d)daily[d]=(daily[d]||0)+1;});
+  const dayKeys=Object.keys(daily).sort((a,b)=>Number(a)-Number(b));
+  drawAnalysisChart("attendanceAnalysisChart","line",dayKeys.map(Number),
+   [{label:"Attendance records",data:dayKeys.map(d=>daily[d]),borderColor:"#1769aa",backgroundColor:"rgba(23,105,170,.12)",fill:true,tension:.3}]);
+  const empMap=new Map(employees.map(e=>[e.id,e]));
+  const otRows=pays.map(p=>{const e=empMap.get(p.employee_id);return {label:e?e.employee_no+" - "+e.full_name:"Employee",hours:Number(p.normal_ot_hours||0)+Number(p.extra_ot_hours||0)};})
+   .sort((a,b)=>b.hours-a.hours).slice(0,12);
+  drawAnalysisChart("otAnalysisChart","bar",otRows.map(x=>x.label),
+   [{label:"OT Hours",data:otRows.map(x=>x.hours),backgroundColor:"#13a89e",borderRadius:5}],
+   {indexAxis:"y",plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}});
+  const months=[];for(let i=5;i>=0;i--){months.push(new Date(Date.UTC(yr,mo-1-i,1)).toISOString().slice(0,7));}
+  const tr=await db.from("payroll").select("salary_month,net_salary").eq("company_id",company.id)
+   .gte("salary_month",months[0]+"-01").lte("salary_month",months[5]+"-01");
+  if(tr.error)throw tr.error;
+  const totals={};months.forEach(m=>totals[m]=0);(tr.data||[]).forEach(p=>{const m=String(p.salary_month||"").slice(0,7);if(m in totals)totals[m]+=Number(p.net_salary||0);});
+  drawAnalysisChart("trendAnalysisChart","line",months,
+   [{label:"Net Payroll (LKR)",data:months.map(m=>totals[m]),borderColor:"#1769aa",backgroundColor:"rgba(23,105,170,.12)",fill:true,tension:.3}]);
+  output.textContent=pays.length?"Analysis loaded from "+pays.length+" saved payroll records and "+attendance.length+" attendance records.":"No saved payroll for this month. Attendance is shown where available; calculate payroll to populate salary and OT charts.";
+ }catch(error){output.textContent="Analysis Error: "+error.message;}
+}
+(function(){const f=document.getElementById("analysisMonth");if(f)f.value=new Date().toISOString().slice(0,7);})();
+
+</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;padding:20px}
@@ -63,6 +127,16 @@ button.secondary{background:#e8eff5;color:var(--gx-navy);border:1px solid #d5e0e
 .hidden{display:none!important}
 @media(min-width:900px){#dashboard,#companyDashboard{display:block}#dashboard>.panel,#companyDashboard>.panel{display:inline-block;vertical-align:top;width:calc(50% - 12px);margin:12px 8px 0 0}#dashboard>#superCompanyDetails{width:100%}#dashboard>.panel:last-of-type{width:100%}}
 @media(max-width:700px){body{padding:12px}.card{margin:0 auto}.card>h1{font-size:20px;padding:14px 16px}.card>h2{font-size:17px;padding:15px 14px}#login{margin:24px auto;padding:20px}.panel{padding:16px;margin-top:13px}#dashboard>h2,#companyDashboard>h2{padding:18px;font-size:20px}button{width:100%;margin:6px 0}.management-actions button{width:auto}.management-table{font-size:12px}.management-table th,.management-table td{padding:8px}}
+
+.analysis-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.analysis-kpi{background:#f1f7fb;border:1px solid var(--gx-border);border-radius:12px;padding:15px;min-width:0}
+.analysis-kpi span{display:block;color:var(--gx-muted);font-size:12px;margin-bottom:8px}
+.analysis-kpi strong{display:block;color:var(--gx-navy);font-size:20px;overflow-wrap:anywhere}
+.analysis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.analysis-chart-card{background:#fff;border:1px solid var(--gx-border);border-radius:12px;padding:14px;min-width:0;height:310px}
+.analysis-chart-card h4{margin:0 0 10px;color:var(--gx-navy)}
+.analysis-chart-card canvas{width:100%!important;height:245px!important}
+@media(max-width:700px){.analysis-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.analysis-kpi strong{font-size:17px}.analysis-grid{grid-template-columns:1fr}.analysis-chart-card{height:290px}.analysis-chart-card canvas{height:225px!important}}
 </style>
 </head>
 <body>
@@ -239,6 +313,27 @@ SAVE ATTENDANCE
 </div>
 
 
+
+<div class="panel" id="analysisPanel">
+<h3>Payroll & Attendance Analysis</h3>
+<p>Live analysis from saved payroll and attendance records.</p>
+<label>Analysis Month</label>
+<input type="month" id="analysisMonth">
+<button onclick="loadAnalysis()">LOAD ANALYSIS</button>
+<div class="analysis-kpis">
+<div class="analysis-kpi"><span>Employees</span><strong id="anaEmployees">—</strong></div>
+<div class="analysis-kpi"><span>Net Payroll (LKR)</span><strong id="anaNet">—</strong></div>
+<div class="analysis-kpi"><span>OT Hours</span><strong id="anaOT">—</strong></div>
+<div class="analysis-kpi"><span>Attendance Records</span><strong id="anaAttendance">—</strong></div>
+</div>
+<div class="analysis-grid">
+<div class="analysis-chart-card"><h4>Salary Breakdown</h4><canvas id="salaryAnalysisChart"></canvas></div>
+<div class="analysis-chart-card"><h4>Daily Attendance</h4><canvas id="attendanceAnalysisChart"></canvas></div>
+<div class="analysis-chart-card"><h4>Employee OT Hours</h4><canvas id="otAnalysisChart"></canvas></div>
+<div class="analysis-chart-card"><h4>Monthly Payroll Trend</h4><canvas id="trendAnalysisChart"></canvas></div>
+</div>
+<p id="analysisMessage">Select a month and press LOAD ANALYSIS.</p>
+</div>
 
 <button class="secondary" onclick="logout()">LOGOUT</button>
 
