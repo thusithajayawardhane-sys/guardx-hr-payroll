@@ -170,6 +170,33 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
  .gx-page-heading button {width:100%}
 }
 
+
+/* Layout repair: module panels must fill their page, never become narrow grid columns */
+#attendancePageContent,
+#payrollPageContent,
+#reportsPageContent {display:block;width:100%;max-width:100%;min-width:0}
+#attendancePageContent > .panel,
+#payrollPageContent > .panel,
+#reportsPageContent > .panel {display:block;width:100%;max-width:100%;min-width:0;margin:12px 0;padding:22px}
+.gx-module-page {display:block;width:100%;max-width:100%;min-width:0}
+#companyHomePage {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#companyHomePage > #monthlySummaryPanel,
+#companyHomePage > #analysisPanel {width:100%;max-width:100%;min-width:0}
+#companyHomePage > #homeModuleSection {width:100%;min-width:0}
+@media(max-width:900px){
+  #companyHomePage {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:700px){
+  #attendancePageContent > .panel,
+  #payrollPageContent > .panel,
+  #reportsPageContent > .panel {padding:16px}
+  #attendancePageContent input,
+  #payrollPageContent input,
+  #reportsPageContent input,
+  #attendancePageContent select,
+  #payrollPageContent select {max-width:100%}
+}
+
 </style>
 </head>
 <body>
@@ -2641,6 +2668,7 @@ async function loadAnalysis(){
  }catch(err){status.textContent="Analysis Error: "+err.message;}
 }
 document.addEventListener("DOMContentLoaded",function(){
+ arrangeCompanyModulePages();
  const currentMonth=getCurrentPayrollMonth();
  const f=document.getElementById("analysisMonth");
  if(f) f.value=currentMonth;
