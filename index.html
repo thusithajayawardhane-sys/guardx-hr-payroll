@@ -53,6 +53,11 @@ button.secondary{background:#e8eff5;color:var(--gx-navy);border:1px solid #d5e0e
 #dashboard,#companyDashboard{background:transparent;border-radius:16px;padding:4px 0}
 #dashboard>h2,#companyDashboard>h2{padding:22px 24px;background:var(--gx-navy);color:#fff;border-radius:14px;margin:22px 0 8px}
 #welcome,#companyWelcome{display:block;padding:0 8px;color:var(--gx-teal);font-weight:700}
+/* Company portal branding: show the company name as the main dashboard heading */
+body:has(#companyDashboard:not(.hidden)) .card>h1,
+body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
+#companyDashboard>h2#companyDashboardTitle{display:block;width:100%;padding:26px 24px;margin:8px 0 12px;background:var(--gx-navy);color:#fff;border-radius:14px;text-align:center;font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:.3px;overflow-wrap:anywhere}
+#companyDashboard #companyWelcome{display:none}
 .management-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;margin-top:12px;color:var(--gx-text);background:#fff;border:1px solid var(--gx-border);border-radius:10px;overflow:hidden}
 .management-table th,.management-table td{border:0;border-bottom:1px solid var(--gx-border);padding:11px;text-align:left;vertical-align:top}
 .management-table th{background:#eaf2f8;color:var(--gx-navy);font-weight:700}
@@ -152,7 +157,7 @@ button.secondary{background:#e8eff5;color:var(--gx-navy);border:1px solid #d5e0e
 </div>
 <div id="companyDashboard" class="hidden">
 
-<h2>Company Dashboard</h2>
+<h2 id="companyDashboardTitle">Company Name</h2>
 
 <p id="companyWelcome"></p>
 
@@ -362,8 +367,8 @@ async function adminLogin() {
     document.getElementById("dashboard").classList.add("hidden");
     document.getElementById("companyDashboard").classList.remove("hidden");
 
-    document.getElementById("companyWelcome").textContent =
-      "Welcome, " + company.company_name;
+    document.getElementById("companyDashboardTitle").textContent = company.company_name || "Company Dashboard";
+    document.getElementById("companyWelcome").textContent = "";
 
     msg.textContent = "Company login successful.";
     await loadEmployees();
@@ -977,8 +982,8 @@ async function restoreSession(){
     document.getElementById("dashboard").classList.add("hidden");
     document.getElementById("companyDashboard").classList.remove("hidden");
 
-    document.getElementById("companyWelcome").textContent=
-      "Welcome, "+company.company_name;
+    document.getElementById("companyDashboardTitle").textContent=company.company_name || "Company Dashboard";
+    document.getElementById("companyWelcome").textContent="";
     await loadEmployees();
   }
 }
