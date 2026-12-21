@@ -81,6 +81,41 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 .analysis-chart-card canvas{width:100%!important;height:245px!important}
 @media(max-width:700px){.analysis-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.analysis-kpi strong{font-size:17px}.analysis-grid{grid-template-columns:1fr}.analysis-chart-card{height:290px}.analysis-chart-card canvas{height:225px!important}}
 
+
+/* Premium Option 1 company banner */
+.company-brand-header{
+  position:relative;isolation:isolate;display:flex;align-items:center;gap:22px;
+  width:100%;min-height:154px;margin:8px 0 16px;padding:24px 30px;
+  overflow:hidden;border-radius:18px;
+  background:linear-gradient(112deg,#06284d 0%,#073967 58%,#07518a 100%);
+  box-shadow:0 10px 25px rgba(8,39,72,.16);
+}
+.company-brand-icon{position:relative;z-index:2;flex:0 0 112px;width:112px;height:104px;display:flex;align-items:center;justify-content:center}
+.company-brand-icon svg{width:100%;height:100%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.18))}
+.company-brand-divider{position:relative;z-index:2;width:2px;height:92px;background:rgba(255,255,255,.72);flex:0 0 2px}
+.company-brand-copy{position:relative;z-index:2;min-width:0}
+#companyDashboard .company-brand-copy h2#companyDashboardTitle{
+  display:block;width:auto;margin:0;padding:0;background:transparent;color:#fff;
+  border:0;border-radius:0;text-align:left;font-size:clamp(25px,4vw,43px);
+  line-height:1.12;font-weight:800;letter-spacing:.5px;overflow-wrap:anywhere
+}
+.company-brand-copy p{margin:10px 0 0;color:#e2effb;font-size:clamp(11px,1.5vw,16px);font-weight:600;letter-spacing:3px;line-height:1.4}
+.company-brand-waves{position:absolute;z-index:1;right:-35px;bottom:-65px;width:42%;height:150px;border:2px solid rgba(0,174,239,.45);border-radius:50%;transform:rotate(-12deg);box-shadow:0 -18px 0 -2px rgba(0,174,239,.12),0 -37px 0 -3px rgba(0,174,239,.10)}
+.company-brand-waves:after{content:"";position:absolute;right:0;bottom:22px;width:100%;height:65px;border-top:3px solid rgba(36,177,239,.55);border-radius:50%;transform:rotate(-8deg)}
+@media(max-width:700px){
+  .company-brand-header{min-height:112px;padding:17px 15px;gap:12px;border-radius:14px}
+  .company-brand-icon{flex-basis:66px;width:66px;height:72px}
+  .company-brand-divider{height:66px}
+  #companyDashboard .company-brand-copy h2#companyDashboardTitle{font-size:clamp(19px,5.4vw,27px);letter-spacing:0}
+  .company-brand-copy p{font-size:9px;letter-spacing:1.2px;margin-top:7px}
+  .company-brand-waves{width:35%;opacity:.7}
+}
+@media(max-width:380px){
+  .company-brand-header{gap:9px;padding:14px 11px}
+  .company-brand-icon{flex-basis:55px;width:55px;height:62px}
+  .company-brand-copy p{font-size:8px;letter-spacing:.7px}
+}
+
 </style>
 </head>
 <body>
@@ -157,7 +192,21 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 </div>
 <div id="companyDashboard" class="hidden">
 
-<h2 id="companyDashboardTitle">Company Name</h2>
+<header class="company-brand-header" aria-label="Company branding">
+  <div class="company-brand-icon" aria-hidden="true">
+    <svg viewBox="0 0 80 80" role="img" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 67V34l18-12v45M30 67V13l23 12v42M53 67V38l15-9v38" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M20 40h4m-4 9h4m-4 9h4M39 28h5m-5 10h5m-5 10h5m-5 10h5M59 43h4m-4 9h4" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <path d="M8 71c18-8 42-8 64-1" fill="none" stroke="#8bd63f" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div class="company-brand-divider"></div>
+  <div class="company-brand-copy">
+    <h2 id="companyDashboardTitle"><span id="companyDashboardName">Company Name</span></h2>
+    <p>HR &amp; PAYROLL MANAGEMENT SYSTEM</p>
+  </div>
+  <div class="company-brand-waves" aria-hidden="true"></div>
+</header>
 
 <p id="companyWelcome"></p>
 
@@ -367,7 +416,7 @@ async function adminLogin() {
     document.getElementById("dashboard").classList.add("hidden");
     document.getElementById("companyDashboard").classList.remove("hidden");
 
-    document.getElementById("companyDashboardTitle").textContent = company.company_name || "Company Dashboard";
+    document.getElementById("companyDashboardName").textContent = company.company_name || "Company Dashboard";
     document.getElementById("companyWelcome").textContent = "";
 
     msg.textContent = "Company login successful.";
@@ -982,7 +1031,7 @@ async function restoreSession(){
     document.getElementById("dashboard").classList.add("hidden");
     document.getElementById("companyDashboard").classList.remove("hidden");
 
-    document.getElementById("companyDashboardTitle").textContent=company.company_name || "Company Dashboard";
+    document.getElementById("companyDashboardName").textContent=company.company_name || "Company Dashboard";
     document.getElementById("companyWelcome").textContent="";
     await loadEmployees();
   }
