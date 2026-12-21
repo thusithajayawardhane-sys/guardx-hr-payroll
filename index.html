@@ -14,7 +14,8 @@ body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;paddin
 .card{max-width:650px;margin:30px auto;background:#1c293a;padding:25px;border-radius:18px}
 h1{color:#39d5a0}
 input,button{width:100%;padding:15px;margin:9px 0;border-radius:9px;font-size:16px}
-input{background:#101827;color:white;border:1px solid #40516a}
+input,select{background:#101827;color:white;border:1px solid #40516a}
+select{width:100%;padding:14px;margin:9px 0;border-radius:9px;font-size:16px}
 button{background:#13a879;color:white;border:0;font-weight:bold}
 button.secondary{background:#40516a}
 .panel{background:#26364b;padding:18px;border-radius:12px;margin-top:18px}
@@ -74,6 +75,7 @@ button.secondary{background:#40516a}
 <div class="panel">
   <h3>Registered Companies</h3>
   <p>View each company's employees, attendance records and saved payroll.</p>
+  <input id="superCompanySearch" placeholder="Search company name..." oninput="filterSuperCompanyList()">
   <button onclick="loadAllCompanies()">REFRESH COMPANY LIST</button>
   <div id="superCompanyList" class="management-scroll">Press refresh to load registered companies.</div>
 </div>
@@ -100,6 +102,32 @@ button.secondary{background:#40516a}
     <input type="date" id="superSubscriptionExpiry">
     <button onclick="saveSuperSubscription()">SAVE / RENEW ONE YEAR</button>
     <p>New subscriptions start on the activation date and run for one year.</p>
+    <hr>
+    <h4>Record Subscription Payment</h4>
+    <label>Amount (LKR)</label>
+    <input type="number" id="subscriptionPaymentAmount" min="0" step="0.01" placeholder="15000">
+    <label>Payment Date</label>
+    <input type="date" id="subscriptionPaymentDate">
+    <label>Payment Method</label>
+    <select id="subscriptionPaymentMethod">
+      <option value="Cash">Cash</option>
+      <option value="Bank Transfer">Bank Transfer</option>
+      <option value="Online">Online</option>
+      <option value="Other">Other</option>
+    </select>
+    <label>Reference / Receipt No.</label>
+    <input id="subscriptionPaymentReference" placeholder="Optional reference">
+    <label>Notes</label>
+    <input id="subscriptionPaymentNotes" placeholder="Optional notes">
+    <button onclick="recordSubscriptionPayment()">SAVE PAYMENT</button>
+    <div class="management-actions">
+      <button class="secondary" onclick="downloadSubscriptionInvoice()">DOWNLOAD INVOICE PDF</button>
+      <button class="secondary" onclick="loadSubscriptionHistory()">REFRESH RENEWAL HISTORY</button>
+    </div>
+    <h4>Renewal History</h4>
+    <div id="subscriptionHistoryBox">Load renewal history to view records.</div>
+    <h4>Payment History</h4>
+    <div id="subscriptionPaymentsBox">Load payment history to view records.</div>
   </div>
   <div id="superCompanyData" class="management-scroll">Select a section above.</div>
 </div>
@@ -329,6 +357,7 @@ function showDashboard(user){
 // Super Admin: cross-company management view.
 // Access is still enforced by Supabase RLS; the browser UI does not bypass database policies.
 let selectedSuperCompany = null;
+let cachedSuperCompanies = [];
 let selectedSuperEmployees = [];
 
 function superCell(value) {
@@ -421,6 +450,40 @@ function renderSuperSubscriptionReport(companies) {
   }
 }
 
+
+function filterSuperCompanyList() {
+  const q = (document.getElementById("superCompanySearch")?.value || "").trim().toLowerCase();
+  const rows = cachedSuperCompanies.filter(c =>
+    String(c.company_name || "").toLowerCase().includes(q)
+  );
+  renderSuperCompanyTable(rows);
+}
+function renderSuperCompanyTable(companies) {
+  const box = document.getElementById("superCompanyList");
+  if (!companies.length) {
+    box.textContent = "No matching companies found.";
+    return;
+  }
+  const rows = companies.map(company => {
+    const actions = document.createElement("div");
+    actions.className = "management-actions";
+    const view = document.createElement("button");
+    view.textContent = "VIEW";
+    view.onclick = () => openSuperCompany(company);
+    const toggle = document.createElement("button");
+    toggle.className = "secondary";
+    toggle.textContent = company.is_active ? "DEACTIVATE" : "ACTIVATE";
+    toggle.onclick = () => setSuperCompanyStatus(company);
+    actions.append(view, toggle);
+    const subState = getSubscriptionState(company.subscription_expires_at);
+    const status = !company.is_active ? "Deactivated" :
+      subState === "Expired" ? "Expired" :
+      subState === "Not configured" ? "No subscription" : "Active";
+    return [company.company_name, status, company.subscription_expires_at || "Not set", actions];
+  });
+  box.replaceChildren(superTable(["Company", "Status", "Expiry Date", "Manage"], rows));
+}
+
 async function loadAllCompanies() {
   const box = document.getElementById("superCompanyList");
   box.textContent = "Loading companies...";
@@ -437,36 +500,10 @@ async function loadAllCompanies() {
       .order("company_name");
     if (error) throw error;
     const companies = data || [];
+    cachedSuperCompanies = companies;
     renderSuperSubscriptionReport(companies);
     if (!companies.length) { box.textContent = "No registered companies found."; return; }
-
-    const rows = companies.map(company => {
-      const actions = document.createElement("div");
-      actions.className = "management-actions";
-      const view = document.createElement("button");
-      view.textContent = "VIEW";
-      view.onclick = () => openSuperCompany(company);
-      const toggle = document.createElement("button");
-      toggle.className = "secondary";
-      toggle.textContent = company.is_active ? "DEACTIVATE" : "ACTIVATE";
-      toggle.onclick = () => setSuperCompanyStatus(company);
-      actions.append(view, toggle);
-      const subscriptionState = getSubscriptionState(company.subscription_expires_at);
-      const displayStatus = !company.is_active
-        ? "Deactivated"
-        : subscriptionState === "Expired"
-          ? "Expired"
-          : subscriptionState === "Not configured"
-            ? "No subscription"
-            : "Active";
-      return [
-        company.company_name,
-        displayStatus,
-        company.id,
-        actions
-      ];
-    });
-    box.replaceChildren(superTable(["Company", "Status", "Company ID", "Manage"], rows));
+    renderSuperCompanyTable(companies);
     msg.textContent = "Loaded " + companies.length + " registered companies.";
   } catch (error) {
     box.textContent = "Could not load companies: " + error.message +
@@ -538,8 +575,11 @@ function oneYearExpiry(startDate) {
 function showSuperSubscription() {
   if (!selectedSuperCompany) return;
   document.getElementById("superSubscriptionPanel").classList.remove("hidden");
+  document.getElementById("subscriptionPaymentDate").value = todayIsoDate();
+  document.getElementById("subscriptionPaymentAmount").value = "15000";
   document.getElementById("superCompanyData").textContent =
     "Set the expiry date and save. Existing subscription price is not changed.";
+  loadSubscriptionHistory();
 }
 async function saveSuperSubscription() {
   if (!selectedSuperCompany) return;
@@ -582,6 +622,105 @@ async function saveSuperSubscription() {
     msg.textContent = "Subscription update failed: " + error.message;
   }
 }
+
+async function loadSubscriptionHistory() {
+  if (!selectedSuperCompany) return;
+  const historyBox = document.getElementById("subscriptionHistoryBox");
+  const paymentBox = document.getElementById("subscriptionPaymentsBox");
+  historyBox.textContent = "Loading renewal history...";
+  paymentBox.textContent = "Loading payment history...";
+  try {
+    const [h, p] = await Promise.all([
+      db.from("subscription_history")
+        .select("old_started_at, old_expires_at, new_started_at, new_expires_at, changed_at")
+        .eq("company_id", selectedSuperCompany.id)
+        .order("changed_at", {ascending:false}),
+      db.from("subscription_payments")
+        .select("amount_lkr, paid_on, payment_method, reference, notes, created_at")
+        .eq("company_id", selectedSuperCompany.id)
+        .order("paid_on", {ascending:false})
+    ]);
+    if (h.error) throw h.error;
+    if (p.error) throw p.error;
+    const histRows = (h.data || []).map(x => [
+      x.changed_at ? new Date(x.changed_at).toLocaleDateString() : "-",
+      x.old_expires_at || "-",
+      x.new_started_at || "-",
+      x.new_expires_at || "-"
+    ]);
+    const payRows = (p.data || []).map(x => [
+      x.paid_on || "-",
+      Number(x.amount_lkr || 0).toLocaleString("en-LK",{minimumFractionDigits:2}),
+      x.payment_method || "-",
+      x.reference || "-"
+    ]);
+    historyBox.replaceChildren(histRows.length
+      ? superTable(["Changed", "Previous Expiry", "New Start", "New Expiry"], histRows)
+      : document.createTextNode("No renewal history recorded yet."));
+    paymentBox.replaceChildren(payRows.length
+      ? superTable(["Paid Date", "Amount (LKR)", "Method", "Reference"], payRows)
+      : document.createTextNode("No payments recorded yet."));
+  } catch (e) {
+    historyBox.textContent = "History unavailable: " + e.message;
+    paymentBox.textContent = "Payment history unavailable: " + e.message;
+  }
+}
+async function recordSubscriptionPayment() {
+  if (!selectedSuperCompany) return;
+  const amount = Number(document.getElementById("subscriptionPaymentAmount").value);
+  const paidOn = document.getElementById("subscriptionPaymentDate").value || todayIsoDate();
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Enter a valid payment amount.");
+    return;
+  }
+  try {
+    const { error } = await db.from("subscription_payments").insert({
+      company_id: selectedSuperCompany.id,
+      amount_lkr: amount,
+      paid_on: paidOn,
+      payment_method: document.getElementById("subscriptionPaymentMethod").value,
+      reference: document.getElementById("subscriptionPaymentReference").value.trim() || null,
+      notes: document.getElementById("subscriptionPaymentNotes").value.trim() || null
+    });
+    if (error) throw error;
+    msg.textContent = "Subscription payment recorded.";
+    document.getElementById("subscriptionPaymentReference").value = "";
+    document.getElementById("subscriptionPaymentNotes").value = "";
+    await loadSubscriptionHistory();
+  } catch (e) {
+    msg.textContent = "Payment save failed: " + e.message;
+  }
+}
+function downloadSubscriptionInvoice() {
+  if (!selectedSuperCompany) return;
+  if (!window.jspdf?.jsPDF) {
+    alert("PDF library is not available. Check your internet connection and try again.");
+    return;
+  }
+  const amount = Number(document.getElementById("subscriptionPaymentAmount").value || 15000);
+  const paidOn = document.getElementById("subscriptionPaymentDate").value || todayIsoDate();
+  const method = document.getElementById("subscriptionPaymentMethod").value;
+  const reference = document.getElementById("subscriptionPaymentReference").value || "—";
+  const expiry = selectedSuperCompany.subscription_expires_at || "Not set";
+  const doc = new window.jspdf.jsPDF();
+  doc.setFontSize(20); doc.text("GUARDX HR PAYROLL", 18, 22);
+  doc.setFontSize(15); doc.text("SUBSCRIPTION INVOICE", 18, 34);
+  doc.setFontSize(11);
+  doc.text("Company: " + selectedSuperCompany.company_name, 18, 50);
+  doc.text("Company ID: " + selectedSuperCompany.id, 18, 59);
+  doc.text("Invoice Date: " + paidOn, 18, 68);
+  doc.text("Payment Method: " + method, 18, 77);
+  doc.text("Reference: " + reference, 18, 86);
+  doc.text("Subscription Expiry: " + expiry, 18, 95);
+  doc.line(18, 105, 190, 105);
+  doc.text("Annual HR Payroll Subscription", 18, 118);
+  doc.text("LKR " + amount.toLocaleString("en-LK",{minimumFractionDigits:2}), 150, 118);
+  doc.line(18, 128, 190, 128);
+  doc.setFontSize(13); doc.text("Total: LKR " + amount.toLocaleString("en-LK",{minimumFractionDigits:2}), 18, 142);
+  doc.setFontSize(9); doc.text("Generated by GuardX HR Payroll Super Admin", 18, 275);
+  doc.save("GuardX_Subscription_Invoice_" + selectedSuperCompany.company_name.replace(/[^a-z0-9]+/gi,"_") + ".pdf");
+}
+
 async function editSuperEmployee(employee) {
   const updated = {
     employee_no: prompt("Employee Number:", employee.employee_no || ""),
