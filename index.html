@@ -235,7 +235,13 @@ SAVE ATTENDANCE
 <label>Stamp Duty (LKR)</label>
 <input type="number" id="stampDuty" value="0">
 
+<label>Select Employee (optional – leave blank for all employees)</label>
+<select id="payrollEmployeeSelect">
+  <option value="">All Employees</option>
+</select>
+<p>Enter an EPF number above to calculate only that employee, or select an employee from this list.</p>
 <button onclick="calculatePayroll()">CALCULATE PAYROLL</button>
+<button class="secondary" type="button" onclick="calculatePayroll(true)">CALCULATE ALL EMPLOYEES</button>
 
 <div id="payrollResult"></div>
 </div>
@@ -245,9 +251,12 @@ SAVE ATTENDANCE
 
 <input type="month" id="reportMonth">
 
-<button onclick="downloadExcel()">DOWNLOAD EXCEL</button>
-<button onclick="downloadPDF()">DOWNLOAD PDF</button>
-
+<button onclick="downloadExcel()">DOWNLOAD ALL EXCEL</button>
+<button onclick="downloadPDF()">DOWNLOAD ALL PDF</button>
+<label>Individual Employee EPF Number</label>
+<input type="text" id="reportEPF" placeholder="Enter EPF Number for individual paysheet">
+<button class="secondary" onclick="downloadExcel(true)">DOWNLOAD EMPLOYEE EXCEL</button>
+<button class="secondary" onclick="downloadPDF(true)">DOWNLOAD EMPLOYEE PDF</button>
 <div id="reportResult"></div>
 </div>
 
@@ -1142,6 +1151,16 @@ async function loadEmployees(){
   const list = document.getElementById("employeeList");
 const employeeSelect = document.getElementById("manualEmployee");
 
+const payrollEmployeeSelect = document.getElementById("payrollEmployeeSelect");
+if (payrollEmployeeSelect) {
+    payrollEmployeeSelect.innerHTML = '<option value="">All Employees</option>';
+    data.forEach(emp => {
+        const option = document.createElement("option");
+        option.value = emp.id;
+        option.textContent = (emp.employee_no || "") + " - " + emp.full_name + (emp.epf_number ? " (EPF: " + emp.epf_number + ")" : "");
+        payrollEmployeeSelect.appendChild(option);
+    });
+}
 if (employeeSelect) {
     employeeSelect.innerHTML =
         '<option value="">Select Employee</option>';
@@ -1232,7 +1251,7 @@ async function uploadAttendance() {
   const file = document.getElementById("attendanceFile").files[0];
 
   if (!file) {
-    msg.textContent = "Please select a CSV file.";
+    msg.textContent = "Please select the Hikvision Attendance PDF file.";
     return;
   }
 
@@ -1654,9 +1673,11 @@ async function previewEmployeeAttendance() {
   }, 350);
 }
 
-async function calculatePayroll() {
+async function calculatePayroll(forceAll = false) {
   const result = document.getElementById("payrollResult");
   const month = document.getElementById("payrollMonth").value;
+  const requestedEPF = document.getElementById("payrollEPFSearch").value.trim();
+  const selectedEmployeeId = document.getElementById("payrollEmployeeSelect")?.value || "";
 
   if (!month) {
     alert("Please select Payroll Month");
@@ -1692,6 +1713,14 @@ async function calculatePayroll() {
       .eq("employment_status", "active");
     if (employeeError) throw employeeError;
     if (!employees || employees.length === 0) throw new Error("No active employees found");
+    let targetEmployees = employees;
+    if (!forceAll && requestedEPF) {
+      targetEmployees = employees.filter(emp => String(emp.epf_number || "").trim() === requestedEPF);
+      if (!targetEmployees.length) throw new Error("No employee found with EPF No. " + requestedEPF);
+    } else if (!forceAll && selectedEmployeeId) {
+      targetEmployees = employees.filter(emp => emp.id === selectedEmployeeId);
+      if (!targetEmployees.length) throw new Error("Selected employee was not found.");
+    }
 
     const normalRate = Number(settings?.normal_ot_rate ?? document.getElementById("normalOTRate").value ?? 1.5);
     const extraRate = Number(settings?.extra_ot_rate ?? document.getElementById("extraOTRate").value ?? 2);
@@ -1713,7 +1742,7 @@ async function calculatePayroll() {
     const nextMonth = dateKey(nextMonthDate);
     const monthFirstDate = new Date(Date.UTC(yearNum, monthNum - 1, 1));
     const monthLastDate = new Date(Date.UTC(yearNum, monthNum, 0));
-    const employeeIds = employees.map(emp => emp.id);
+    const employeeIds = targetEmployees.map(emp => emp.id);
 
     const { data: attendance, error: attendanceError } = await db
       .from("attendance")
@@ -1740,7 +1769,7 @@ async function calculatePayroll() {
     }
 
     payrollRows = [];
-    for (const emp of employees) {
+    for (const emp of targetEmployees) {
       const basic = Number(emp.basic_salary || 0);
       const empAttendance = attendanceByEmployee.get(emp.id) || [];
       const presentDates = new Set();
@@ -1861,6 +1890,7 @@ async function calculatePayroll() {
       "<h3>" + company.company_name + "</h3>" +
       "<p>Payroll Month: " + month + "</p>" +
       "<p>Employees Processed: " + payrollRows.length + "</p>" +
+      "<p>Calculation: " + (payrollRows.length === 1 ? "Selected employee" : "All selected employees") + "</p>" +
       "<p>OT and No Pay calculated from attendance.</p>" +
       "<p>Payroll Saved Successfully!</p>" +
       "<p><strong>Important:</strong> No leave table exists yet, so un-attended scheduled workdays are treated as No Pay. Confirm approved leave manually before finalizing payroll.</p>";
@@ -1869,15 +1899,26 @@ async function calculatePayroll() {
     result.textContent = "Payroll Error: " + error.message;
   }
 }
-function downloadExcel() {
-  if (!payrollRows.length) {
+function getReportRows(individual) {
+  if (!individual) return payrollRows;
+  const epf = document.getElementById("reportEPF")?.value.trim();
+  if (!epf) { alert("Please enter the employee EPF Number."); return null; }
+  const rows = payrollRows.filter(emp => String(emp.epfNo || "").trim() === epf);
+  if (!rows.length) { alert("No calculated payroll found for EPF No. " + epf + ". Calculate this employee first or calculate all employees."); return null; }
+  return rows;
+}
+
+function downloadExcel(individual = false) {
+  const rowsToExport = getReportRows(individual);
+  if (!rowsToExport) return;
+  if (!rowsToExport.length) {
     alert("Please calculate payroll first");
     return;
   }
 
   const wb = XLSX.utils.book_new();
 
-payrollRows.forEach((emp, index) => {
+rowsToExport.forEach((emp, index) => {
  const rows = [
   [emp.companyName],
   ["Payroll Month", emp.month],
@@ -1920,7 +1961,8 @@ XLSX.utils.book_append_sheet(wb, ws, sheetName);
 });
   
 
-  XLSX.writeFile(wb, "GuardX_Payroll.xlsx");
+  const epfSuffix = individual ? "_EPF_" + String(rowsToExport[0].epfNo || "Employee").replace(/[^a-z0-9_-]/gi, "") : "_All_Employees";
+  XLSX.writeFile(wb, "GuardX_Payroll" + epfSuffix + ".xlsx");
 }
 
 function formatLKR(value) {
@@ -1957,12 +1999,14 @@ function amountInWordsLKR(value) {
   return integerWords(whole) + " Rupees" + (cents ? " and " + underThousand(cents) + " Cents" : " Only");
 }
 
-function downloadPDF() {
-  if (!payrollRows.length) { alert("Please calculate payroll first"); return; }
+function downloadPDF(individual = false) {
+  const rowsToExport = getReportRows(individual);
+  if (!rowsToExport) return;
+  if (!rowsToExport.length) { alert("Please calculate payroll first"); return; }
   if (!window.jspdf || !window.jspdf.jsPDF) { alert("PDF library could not load. Please refresh and try again."); return; }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-  payrollRows.forEach((emp, index) => {
+  rowsToExport.forEach((emp, index) => {
     if (index > 0) doc.addPage();
     const W = doc.internal.pageSize.getWidth();
     const left = 14, right = W - 14, width = right - left;
@@ -2032,7 +2076,8 @@ function downloadPDF() {
     doc.text("Employee Signature", left + 43, y + 7, { align: "center" });
     doc.text("Director", right - 43, y + 7, { align: "center" });
   });
-  doc.save("GuardX_Payroll.pdf");
+  const epfSuffix = individual ? "_EPF_" + String(rowsToExport[0].epfNo || "Employee").replace(/[^a-z0-9_-]/gi, "") : "_All_Employees";
+  doc.save("GuardX_Payroll" + epfSuffix + ".pdf");
 }
 
 
