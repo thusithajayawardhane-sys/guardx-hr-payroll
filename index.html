@@ -85,9 +85,12 @@ button.secondary{background:#40516a}
   </div>
   <div id="superSubscriptionPanel" class="panel hidden">
     <h4>Company Subscription</h4>
-    <label>Subscription Expiry Date</label>
+    <p id="superSubscriptionStatus">Subscription status: Loading...</p>
+    <p id="superSubscriptionActiveDate">Activation Date: -</p>
+    <label>Expiry Date</label>
     <input type="date" id="superSubscriptionExpiry">
-    <button onclick="saveSuperSubscription()">SAVE SUBSCRIPTION</button>
+    <button onclick="saveSuperSubscription()">SAVE / RENEW ONE YEAR</button>
+    <p>New subscriptions start on the activation date and run for one year.</p>
   </div>
   <div id="superCompanyData" class="management-scroll">Select a section above.</div>
 </div>
@@ -271,15 +274,22 @@ async function adminLogin() {
     const { data: company, error: companyError } =
       await db
         .from("companies")
-        .select("id,company_name")
+        .select("id,company_name,is_active,subscription_started_at,subscription_expires_at")
         .eq("auth_user_id", user.id)
-        .eq("is_active", true)
         .maybeSingle();
 
     if (companyError) throw companyError;
 
     if (!company) {
       throw new Error("Company account not found.");
+    }
+    if (!company.is_active) {
+      await db.auth.signOut();
+      throw new Error("Company account is deactivated. Please contact Super Admin.");
+    }
+    if (company.subscription_expires_at && String(company.subscription_expires_at).slice(0, 10) < todayIsoDate()) {
+      await db.auth.signOut();
+      throw new Error("Subscription expired on " + String(company.subscription_expires_at).slice(0, 10) + ". Please renew through Super Admin.");
     }
 
     document.getElementById("login").classList.add("hidden");
@@ -345,7 +355,7 @@ async function loadAllCompanies() {
     if (roleData?.role !== "super_admin") throw new Error("Super Admin access required.");
 
     const { data, error } = await db.from("companies")
-      .select("id, company_name, auth_user_id, is_active, subscription_expires_at")
+      .select("id, company_name, auth_user_id, is_active, subscription_started_at, subscription_expires_at")
       .order("company_name");
     if (error) throw error;
     const companies = data || [];
@@ -399,6 +409,10 @@ async function openSuperCompany(company) {
     "Status: " + (company.is_active ? "Active" : "Inactive") + " | Company ID: " + company.id;
   document.getElementById("superSubscriptionExpiry").value =
     company.subscription_expires_at ? String(company.subscription_expires_at).slice(0, 10) : "";
+  document.getElementById("superSubscriptionActiveDate").textContent =
+    "Activation Date: " + (company.subscription_started_at || "Not set");
+  document.getElementById("superSubscriptionStatus").textContent =
+    "Subscription status: " + getSubscriptionState(company.subscription_expires_at);
   document.getElementById("superSubscriptionPanel").classList.add("hidden");
   document.getElementById("superCompanyData").textContent = "Loading company employees...";
   await loadSuperCompanyEmployees();
@@ -409,6 +423,28 @@ function closeSuperCompany() {
   document.getElementById("superCompanyDetails").classList.add("hidden");
 }
 
+
+function todayIsoDate() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + day;
+}
+function getSubscriptionState(expiryDate) {
+  if (!expiryDate) return "Not configured";
+  return String(expiryDate).slice(0, 10) < todayIsoDate() ? "Expired" : "Active";
+}
+function oneYearExpiry(startDate) {
+  const d = new Date(startDate + "T12:00:00");
+  d.setFullYear(d.getFullYear() + 1);
+  d.setDate(d.getDate() - 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + day;
+}
+
 function showSuperSubscription() {
   if (!selectedSuperCompany) return;
   document.getElementById("superSubscriptionPanel").classList.remove("hidden");
@@ -417,21 +453,40 @@ function showSuperSubscription() {
 }
 async function saveSuperSubscription() {
   if (!selectedSuperCompany) return;
-  const expiry = document.getElementById("superSubscriptionExpiry").value;
+  let expiry = document.getElementById("superSubscriptionExpiry").value;
   if (!expiry) {
-    alert("Please select a subscription expiry date.");
+    const start = todayIsoDate();
+    expiry = oneYearExpiry(start);
+    document.getElementById("superSubscriptionExpiry").value = expiry;
+  }
+  const today = todayIsoDate();
+  const oldExpiry = selectedSuperCompany.subscription_expires_at
+    ? String(selectedSuperCompany.subscription_expires_at).slice(0, 10) : "";
+  // A new subscription or a renewal after expiry starts today.
+  const startDate = (!selectedSuperCompany.subscription_started_at || (oldExpiry && oldExpiry < today))
+    ? today
+    : String(selectedSuperCompany.subscription_started_at).slice(0, 10);
+  if (expiry < startDate) {
+    alert("Expiry date cannot be earlier than the activation date.");
     return;
   }
   try {
     const { error } = await db.from("companies")
-      .update({ subscription_expires_at: expiry })
+      .update({
+        subscription_started_at: startDate,
+        subscription_expires_at: expiry
+      })
       .eq("id", selectedSuperCompany.id);
     if (error) throw error;
+    selectedSuperCompany.subscription_started_at = startDate;
     selectedSuperCompany.subscription_expires_at = expiry;
+    document.getElementById("superSubscriptionActiveDate").textContent = "Activation Date: " + startDate;
+    document.getElementById("superSubscriptionStatus").textContent = "Subscription status: " + getSubscriptionState(expiry);
     document.getElementById("superCompanySummary").textContent =
       "Status: " + (selectedSuperCompany.is_active ? "Active" : "Inactive") +
-      " | Subscription expires: " + expiry + " | Company ID: " + selectedSuperCompany.id;
-    msg.textContent = "Subscription expiry saved.";
+      " | Subscription: " + getSubscriptionState(expiry) +
+      " | Expires: " + expiry + " | Company ID: " + selectedSuperCompany.id;
+    msg.textContent = "Subscription saved. Activation: " + startDate + " | Expiry: " + expiry;
     await loadAllCompanies();
   } catch (error) {
     msg.textContent = "Subscription update failed: " + error.message;
@@ -890,18 +945,23 @@ async function restoreSession(){
 
   const {data:company}=await db
     .from("companies")
-    .select("company_name")
+    .select("company_name,is_active,subscription_expires_at")
     .eq("auth_user_id",user.id)
-    .eq("is_active",true)
     .maybeSingle();
 
-  if(company){
+  if(company && company.is_active &&
+     (!company.subscription_expires_at || String(company.subscription_expires_at).slice(0, 10) >= todayIsoDate())){
     document.getElementById("login").classList.add("hidden");
     document.getElementById("dashboard").classList.add("hidden");
     document.getElementById("companyDashboard").classList.remove("hidden");
 
     document.getElementById("companyWelcome").textContent=
       "Welcome, "+company.company_name;
+  } else if (company) {
+    await db.auth.signOut();
+    msg.textContent = !company.is_active
+      ? "Company account is deactivated. Please contact Super Admin."
+      : "Subscription expired. Please contact Super Admin for renewal.";
   }
 }
 
