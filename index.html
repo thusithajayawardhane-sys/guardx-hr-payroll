@@ -62,6 +62,15 @@ button.secondary{background:#40516a}
 </div>
 
 
+<div class="panel" id="superSubscriptionReport">
+  <h3>Subscription Overview</h3>
+  <div id="superSubscriptionStats" class="management-actions">
+    <span>Press refresh to load subscription report.</span>
+  </div>
+  <h4>Expired / Expiring Companies</h4>
+  <div id="superSubscriptionAlerts" class="management-scroll">No report loaded.</div>
+</div>
+
 <div class="panel">
   <h3>Registered Companies</h3>
   <p>View each company's employees, attendance records and saved payroll.</p>
@@ -343,6 +352,75 @@ function superTable(headers, rows) {
   table.appendChild(tbody);
   return table;
 }
+
+function renderSuperSubscriptionReport(companies) {
+  const today = todayIsoDate();
+  const todayDate = new Date(today + "T00:00:00");
+  const active = companies.filter(c =>
+    c.is_active && c.subscription_expires_at &&
+    String(c.subscription_expires_at).slice(0, 10) >= today
+  );
+  const expired = companies.filter(c =>
+    c.is_active && c.subscription_expires_at &&
+    String(c.subscription_expires_at).slice(0, 10) < today
+  );
+  const deactivated = companies.filter(c => !c.is_active);
+  const noSubscription = companies.filter(c => !c.subscription_expires_at);
+  const expiringSoon = companies.filter(c => {
+    if (!c.is_active || !c.subscription_expires_at) return false;
+    const expiry = String(c.subscription_expires_at).slice(0, 10);
+    if (expiry < today) return false;
+    const expiryDate = new Date(expiry + "T00:00:00");
+    const days = Math.ceil((expiryDate - todayDate) / 86400000);
+    return days <= 30;
+  });
+
+  const stats = document.getElementById("superSubscriptionStats");
+  stats.replaceChildren();
+  [
+    ["Total Companies", companies.length],
+    ["Active", active.length],
+    ["Expired", expired.length],
+    ["Expiring in 30 Days", expiringSoon.length],
+    ["Deactivated", deactivated.length],
+    ["No Expiry Set", noSubscription.length]
+  ].forEach(([label, value]) => {
+    const card = document.createElement("div");
+    card.className = "panel";
+    card.style.minWidth = "105px";
+    card.style.flex = "1";
+    const heading = document.createElement("strong");
+    heading.textContent = String(value);
+    const caption = document.createElement("div");
+    caption.textContent = label;
+    card.append(heading, caption);
+    stats.appendChild(card);
+  });
+
+  const alertRows = companies.filter(c => {
+    if (!c.is_active) return false;
+    if (!c.subscription_expires_at) return true;
+    const expiry = String(c.subscription_expires_at).slice(0, 10);
+    return expiry < today || expiringSoon.includes(c);
+  }).map(c => {
+    const expiry = c.subscription_expires_at
+      ? String(c.subscription_expires_at).slice(0, 10) : "Not set";
+    const state = !c.subscription_expires_at
+      ? "No expiry set"
+      : expiry < today ? "Expired" : "Expiring soon";
+    return [c.company_name, state, expiry];
+  });
+
+  const alertBox = document.getElementById("superSubscriptionAlerts");
+  if (!alertRows.length) {
+    alertBox.textContent = "No expired or soon-to-expire subscriptions.";
+  } else {
+    alertBox.replaceChildren(superTable(
+      ["Company", "Subscription", "Expiry Date"], alertRows
+    ));
+  }
+}
+
 async function loadAllCompanies() {
   const box = document.getElementById("superCompanyList");
   box.textContent = "Loading companies...";
@@ -359,6 +437,7 @@ async function loadAllCompanies() {
       .order("company_name");
     if (error) throw error;
     const companies = data || [];
+    renderSuperSubscriptionReport(companies);
     if (!companies.length) { box.textContent = "No registered companies found."; return; }
 
     const rows = companies.map(company => {
