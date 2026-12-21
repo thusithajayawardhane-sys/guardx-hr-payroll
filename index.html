@@ -20,6 +20,16 @@ button.secondary{background:#40516a}
 .panel{background:#26364b;padding:18px;border-radius:12px;margin-top:18px}
 .hidden{display:none}
 #message{color:#39d5a0;overflow-wrap:anywhere}
+
+.management-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+.management-table th,.management-table td{border:1px solid #40516a;padding:8px;text-align:left;vertical-align:top}
+.management-table th{background:#172538}
+.management-actions{display:flex;gap:6px;flex-wrap:wrap}
+.management-actions button{width:auto;margin:3px;padding:9px 12px;font-size:13px}
+.status-active{color:#39d5a0;font-weight:bold}
+.status-inactive{color:#ff9b9b;font-weight:bold}
+.management-scroll{overflow-x:auto}
+
 </style>
 </head>
 <body>
@@ -49,6 +59,26 @@ button.secondary{background:#40516a}
 <input id="username" placeholder="Company Username">
 <input id="newpassword" type="password" placeholder="Company Password (8+ characters)">
 <button onclick="createCompany()">CREATE COMPANY</button>
+</div>
+
+
+<div class="panel">
+  <h3>Registered Companies</h3>
+  <p>View each company's employees, attendance records and saved payroll.</p>
+  <button onclick="loadAllCompanies()">REFRESH COMPANY LIST</button>
+  <div id="superCompanyList" class="management-scroll">Press refresh to load registered companies.</div>
+</div>
+
+<div class="panel hidden" id="superCompanyDetails">
+  <h3 id="superCompanyTitle">Company Details</h3>
+  <div id="superCompanySummary"></div>
+  <div class="management-actions">
+    <button onclick="loadSuperCompanyEmployees()">EMPLOYEES</button>
+    <button onclick="loadSuperCompanyAttendance()">ATTENDANCE</button>
+    <button onclick="loadSuperCompanyPayroll()">PAYROLL</button>
+    <button class="secondary" onclick="closeSuperCompany()">CLOSE DETAILS</button>
+  </div>
+  <div id="superCompanyData" class="management-scroll">Select a section above.</div>
 </div>
 
 <div class="panel">
@@ -263,7 +293,197 @@ function showDashboard(user){
     "Welcome, "+user.email;
 
   msg.textContent="Admin login successful.";
+  loadAllCompanies();
 }
+
+// Super Admin: cross-company management view.
+// Access is still enforced by Supabase RLS; the browser UI does not bypass database policies.
+let selectedSuperCompany = null;
+let selectedSuperEmployees = [];
+
+function superCell(value) {
+  const td = document.createElement("td");
+  td.textContent = value === null || value === undefined || value === "" ? "-" : String(value);
+  return td;
+}
+function superTable(headers, rows) {
+  const table = document.createElement("table");
+  table.className = "management-table";
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  headers.forEach(h => { const th = document.createElement("th"); th.textContent = h; hr.appendChild(th); });
+  thead.appendChild(hr); table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  rows.forEach(row => {
+    const tr = document.createElement("tr");
+    row.forEach(value => tr.appendChild(value instanceof Node ? value : superCell(value)));
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  return table;
+}
+async function loadAllCompanies() {
+  const box = document.getElementById("superCompanyList");
+  box.textContent = "Loading companies...";
+  try {
+    const { data: authData, error: authError } = await db.auth.getUser();
+    if (authError || !authData.user) throw new Error("Super Admin login required.");
+    const { data: roleData, error: roleError } = await db.from("user_roles")
+      .select("role").eq("user_id", authData.user.id).maybeSingle();
+    if (roleError) throw roleError;
+    if (roleData?.role !== "super_admin") throw new Error("Super Admin access required.");
+
+    const { data, error } = await db.from("companies")
+      .select("id, company_name, auth_user_id, is_active")
+      .order("company_name");
+    if (error) throw error;
+    const companies = data || [];
+    if (!companies.length) { box.textContent = "No registered companies found."; return; }
+
+    const rows = companies.map(company => {
+      const actions = document.createElement("div");
+      actions.className = "management-actions";
+      const view = document.createElement("button");
+      view.textContent = "VIEW";
+      view.onclick = () => openSuperCompany(company);
+      const toggle = document.createElement("button");
+      toggle.className = "secondary";
+      toggle.textContent = company.is_active ? "DEACTIVATE" : "ACTIVATE";
+      toggle.onclick = () => setSuperCompanyStatus(company);
+      actions.append(view, toggle);
+      return [
+        company.company_name,
+        company.is_active ? "Active" : "Inactive",
+        company.id,
+        actions
+      ];
+    });
+    box.replaceChildren(superTable(["Company", "Status", "Company ID", "Manage"], rows));
+    msg.textContent = "Loaded " + companies.length + " registered companies.";
+  } catch (error) {
+    box.textContent = "Could not load companies: " + error.message +
+      " (Check Supabase RLS permissions for the super_admin role.)";
+  }
+}
+async function setSuperCompanyStatus(company) {
+  const nextStatus = !company.is_active;
+  if (!confirm((nextStatus ? "Activate " : "Deactivate ") + company.company_name + "?")) return;
+  try {
+    const { error } = await db.from("companies")
+      .update({ is_active: nextStatus }).eq("id", company.id);
+    if (error) throw error;
+    msg.textContent = company.company_name + (nextStatus ? " activated." : " deactivated.");
+    await loadAllCompanies();
+  } catch (error) {
+    msg.textContent = "Company status update failed: " + error.message +
+      ". Confirm the super_admin UPDATE policy in Supabase.";
+  }
+}
+async function openSuperCompany(company) {
+  selectedSuperCompany = company;
+  selectedSuperEmployees = [];
+  document.getElementById("superCompanyDetails").classList.remove("hidden");
+  document.getElementById("superCompanyTitle").textContent = company.company_name;
+  document.getElementById("superCompanySummary").textContent =
+    "Status: " + (company.is_active ? "Active" : "Inactive") + " | Company ID: " + company.id;
+  document.getElementById("superCompanyData").textContent = "Loading company employees...";
+  await loadSuperCompanyEmployees();
+}
+function closeSuperCompany() {
+  selectedSuperCompany = null;
+  selectedSuperEmployees = [];
+  document.getElementById("superCompanyDetails").classList.add("hidden");
+}
+async function loadSuperCompanyEmployees() {
+  if (!selectedSuperCompany) return;
+  const box = document.getElementById("superCompanyData");
+  box.textContent = "Loading employees...";
+  try {
+    const { data, error } = await db.from("employees").select("*")
+      .eq("company_id", selectedSuperCompany.id).order("employee_no");
+    if (error) throw error;
+    selectedSuperEmployees = data || [];
+    if (!selectedSuperEmployees.length) { box.textContent = "No employees registered."; return; }
+    const rows = selectedSuperEmployees.map(e => [
+      e.employee_no, e.full_name, e.epf_number, e.designation,
+      e.basic_salary, e.employment_status, e.phone
+    ]);
+    box.replaceChildren(superTable(
+      ["Employee No", "Name", "EPF No", "Designation", "Basic Salary (LKR)", "Status", "Phone"], rows
+    ));
+    msg.textContent = "Loaded " + selectedSuperEmployees.length + " employees for " + selectedSuperCompany.company_name + ".";
+  } catch (error) {
+    box.textContent = "Employee access error: " + error.message;
+  }
+}
+async function loadSuperCompanyAttendance() {
+  if (!selectedSuperCompany) return;
+  const box = document.getElementById("superCompanyData");
+  box.textContent = "Loading attendance...";
+  try {
+    if (!selectedSuperEmployees.length) {
+      const { data, error } = await db.from("employees").select("id, employee_no, full_name")
+        .eq("company_id", selectedSuperCompany.id);
+      if (error) throw error;
+      selectedSuperEmployees = data || [];
+    }
+    const ids = selectedSuperEmployees.map(e => e.id);
+    if (!ids.length) { box.textContent = "No employees or attendance records."; return; }
+    const { data, error } = await db.from("attendance")
+      .select("employee_id, attendance_date, check_in, check_out")
+      .in("employee_id", ids).order("attendance_date", { ascending: false }).limit(2000);
+    if (error) throw error;
+    const employeeMap = new Map(selectedSuperEmployees.map(e => [e.id, e]));
+    const rows = (data || []).map(a => {
+      const emp = employeeMap.get(a.employee_id);
+      return [emp ? (emp.employee_no + " - " + emp.full_name) : a.employee_id,
+        a.attendance_date, a.check_in, a.check_out];
+    });
+    if (!rows.length) { box.textContent = "No attendance records found."; return; }
+    box.replaceChildren(superTable(["Employee", "Date", "Check In", "Check Out"], rows));
+    msg.textContent = "Showing latest " + rows.length + " attendance records (maximum 2,000).";
+  } catch (error) {
+    box.textContent = "Attendance access error: " + error.message;
+  }
+}
+async function loadSuperCompanyPayroll() {
+  if (!selectedSuperCompany) return;
+  const box = document.getElementById("superCompanyData");
+  box.textContent = "Loading saved payroll...";
+  try {
+    const { data: employees, error: empError } = await db.from("employees")
+      .select("id, employee_no, full_name, epf_number")
+      .eq("company_id", selectedSuperCompany.id);
+    if (empError) throw empError;
+    const employeeMap = new Map((employees || []).map(e => [e.id, e]));
+    const { data, error } = await db.from("payroll").select("*")
+      .eq("company_id", selectedSuperCompany.id)
+      .order("salary_month", { ascending: false }).limit(2000);
+    if (error) throw error;
+    const rows = (data || []).map(p => {
+      const e = employeeMap.get(p.employee_id);
+      return [
+        p.salary_month,
+        e ? e.employee_no : "-",
+        e ? e.full_name : p.employee_id,
+        e ? e.epf_number : "-",
+        p.basic_salary,
+        p.overtime,
+        p.deductions,
+        p.net_salary
+      ];
+    });
+    if (!rows.length) { box.textContent = "No saved payroll records found."; return; }
+    box.replaceChildren(superTable(
+      ["Salary Month", "Employee No", "Name", "EPF No", "Basic (LKR)", "OT (LKR)", "Deductions (LKR)", "Net Salary (LKR)"],
+      rows
+    ));
+    msg.textContent = "Showing latest " + rows.length + " saved payroll records.";
+  } catch (error) {
+    box.textContent = "Payroll access error: " + error.message;
+  }
+}
+
 async function createCompany(){
  const company_name=document.getElementById("company").value.trim();
  const username=document.getElementById("username").value.trim();
@@ -298,6 +518,7 @@ async function createCompany(){
  }
 
  msg.textContent="Company created successfully!";
+  await loadAllCompanies();
 
  document.getElementById("company").value="";
  document.getElementById("username").value="";
