@@ -116,6 +116,20 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
   .company-brand-copy p{font-size:8px;letter-spacing:.7px}
 }
 
+
+/* Employee list is a separate, compact page so the dashboard stays short. */
+.employee-summary-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px 20px}
+.employee-summary-panel h3{margin:0 0 4px}.employee-summary-panel p{margin:0;font-size:13px}
+.employee-summary-panel p strong{font-size:22px;color:var(--gx-teal);margin-right:5px}
+.employee-page-heading,.employee-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.employee-page-heading h2{margin:10px 0 3px}.employee-page-heading p{margin:0 0 8px}
+.employee-page-heading button,.employee-list-heading button{min-width:0}
+.employee-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.employee-list-compact>.panel{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:11px 14px;margin-top:8px;box-shadow:none}
+.employee-list-compact>.panel p{margin:0;font-size:13px;overflow-wrap:anywhere}
+.employee-list-compact>.panel button{min-width:82px;padding:8px 11px;margin:0;font-size:11px}
+@media(max-width:600px){.employee-form-grid{grid-template-columns:1fr}.employee-list-compact>.panel{grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:9px}.employee-list-compact>.panel p{font-size:11px}.employee-list-compact>.panel button{min-width:65px;padding:7px 8px;font-size:10px}.employee-summary-panel button{width:100%}}
+
 </style>
 </head>
 <body>
@@ -211,24 +225,11 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 <p id="companyWelcome"></p>
 
 
-<div class="panel">
-  <h3>Employee Management</h3>
-<button class="secondary" onclick="loadEmployees()">REFRESH EMPLOYEES</button>
-  <input id="empNo" placeholder="Employee Number">
-  <input id="empName" placeholder="Employee Full Name">
-  <input id="epfNo" placeholder="EPF Number">
-  <input id="nic" placeholder="NIC Number">
-  <input id="phone" placeholder="Phone Number">
-  <input id="designation" placeholder="Designation">
-  <input id="joinedDate" type="date">
-  <input id="salary" type="number" placeholder="Basic Salary">
-
-  <button onclick="addEmployee()">SAVE EMPLOYEE</button>
-
-  <h3>Employee List</h3>
-  <div id="employeeList"></div>
+<div id="companyHomePage">
+<div class="panel employee-summary-panel">
+  <div class="employee-summary-copy"><h3>Employee Management</h3><p><strong id="employeeCountSummary">0</strong> Active Employees</p></div>
+  <button type="button" onclick="showCompanyPage('employees')">OPEN EMPLOYEE PAGE</button>
 </div>
-
 
 <div class="panel">
 <h3>Attendance Management</h3>
@@ -286,12 +287,8 @@ SAVE ATTENDANCE
 <input type="number" id="extraOTRate" value="2" step="0.1">
 <p>OT is calculated separately for each employee from Attendance records.</p>
 <p>Daily rule: first 9 hours are normal time; hours above 9 up to 16 are Normal OT; hours above 16 are Extra OT.</p>
-<label>Incentive / Allowance (LKR per employee)</label>
-<input type="number" id="incentive" value="0" min="0" step="0.01">
-
-<label>Bonus (LKR per employee)</label>
-<input type="number" id="bonus" value="0" min="0" step="0.01">
-<p>When calculating all employees, the entered Bonus amount is applied to each employee. For different bonus amounts, calculate employees individually using EPF Number.</p>
+<label>Incentive (LKR)</label>
+<input type="number" id="incentive" value="0">
 
 <label>Stamp Duty (LKR)</label>
 <input type="number" id="stampDuty" value="0">
@@ -305,35 +302,6 @@ SAVE ATTENDANCE
 <button class="secondary" type="button" onclick="calculatePayroll(true)">CALCULATE ALL EMPLOYEES</button>
 
 <div id="payrollResult"></div>
-</div>
-
-<div class="panel" id="monthlySummaryPanel" style="width:100%">
-<h3>Monthly Payroll Summary</h3>
-<p>Company-wide totals from saved payroll records for the selected month.</p>
-<label>Summary Month</label>
-<input type="month" id="summaryMonth">
-<button type="button" onclick="loadMonthlySummary()">LOAD MONTHLY SUMMARY</button>
-<button type="button" class="secondary" onclick="downloadMonthlySummaryPDF()">DOWNLOAD SUMMARY PDF</button>
-<div class="analysis-kpis" id="monthlySummaryKpis">
- <div class="analysis-kpi"><span>Employee Count</span><strong id="sumEmployees">—</strong></div>
- <div class="analysis-kpi"><span>Total Basic Salary (LKR)</span><strong id="sumBasic">—</strong></div>
- <div class="analysis-kpi"><span>Total OT Hours</span><strong id="sumOTHours">—</strong></div>
- <div class="analysis-kpi"><span>Total OT Pay (LKR)</span><strong id="sumOTPay">—</strong></div>
- <div class="analysis-kpi"><span>Allowances / Incentives (LKR)</span><strong id="sumAllowances">—</strong></div>
- <div class="analysis-kpi"><span>Employee EPF 8% (LKR)</span><strong id="sumEmployeeEPF">—</strong></div>
- <div class="analysis-kpi"><span>Employer EPF 12% (LKR)</span><strong id="sumEmployerEPF">—</strong></div>
- <div class="analysis-kpi"><span>Total EPF (LKR)</span><strong id="sumTotalEPF">—</strong></div>
- <div class="analysis-kpi"><span>Employer ETF 3% (LKR)</span><strong id="sumETF">—</strong></div>
- <div class="analysis-kpi"><span>Total Bonuses (LKR)</span><strong id="sumBonus">—</strong></div>
- <div class="analysis-kpi"><span>Total Gross Earnings (LKR)</span><strong id="sumGross">—</strong></div>
- <div class="analysis-kpi"><span>Total Net Salary (LKR)</span><strong id="sumNet">—</strong></div>
-</div>
-<div class="analysis-kpi" style="margin-top:12px">
- <span>Total Company Payroll Cost (Gross + Employer EPF + ETF) (LKR)</span>
- <strong id="sumCompanyCost">—</strong>
-</div>
-<p id="monthlySummaryMessage">Choose a month and load the summary.</p>
-<p><small>Note: The current payroll data stores Incentive, but does not have a separate Bonus or Allowance field. Incentive is shown under Allowances / Incentives. Bonus is stored separately for each employee payroll record.</small></p>
 </div>
 
 <div class="panel">
@@ -372,6 +340,32 @@ SAVE ATTENDANCE
 </div>
 <p id="analysisMessage">Choose a month and tap LOAD ANALYSIS.</p>
 </div>
+</div><!-- companyHomePage -->
+
+<section id="employeesPage" class="hidden">
+  <div class="employee-page-heading">
+    <div><h2>Employee Management</h2><p>Manage your company's employee records.</p></div>
+    <button type="button" class="secondary" onclick="showCompanyPage('home')">BACK TO DASHBOARD</button>
+  </div>
+  <div class="panel employee-form-panel">
+    <h3 id="employeeFormTitle">Add New Employee</h3>
+    <div class="employee-form-grid">
+      <input id="empNo" placeholder="Employee Number">
+      <input id="empName" placeholder="Employee Full Name">
+      <input id="epfNo" placeholder="EPF Number">
+      <input id="nic" placeholder="NIC Number">
+      <input id="phone" placeholder="Phone Number">
+      <input id="designation" placeholder="Designation">
+      <input id="joinedDate" type="date">
+      <input id="salary" type="number" placeholder="Basic Salary">
+    </div>
+    <button onclick="addEmployee()">SAVE EMPLOYEE</button>
+  </div>
+  <div class="panel employee-list-panel">
+    <div class="employee-list-heading"><h3>Employee List</h3><button type="button" class="secondary" onclick="loadEmployees()">REFRESH</button></div>
+    <div id="employeeList" class="employee-list-compact"></div>
+  </div>
+</section>
 
 <button class="secondary" onclick="logout()">LOGOUT</button>
 
@@ -857,7 +851,7 @@ function downloadSuperCompanyPayrollExcel() {
   const rows = [[
     "Company", "Salary Month", "Employee ID", "Basic Salary (LKR)",
     "OT (LKR)", "Deductions (LKR)", "Net Salary (LKR)",
-    "Normal OT Hours", "Extra OT Hours", "Incentive (LKR)", "Bonus (LKR)",
+    "Normal OT Hours", "Extra OT Hours", "Incentive (LKR)",
     "Employee EPF (LKR)", "Employer EPF (LKR)", "Employer ETF (LKR)"
   ]];
   selectedSuperPayrollRows.forEach(p => {
@@ -872,7 +866,6 @@ function downloadSuperCompanyPayrollExcel() {
       Number(p.normal_ot_hours || 0),
       Number(p.extra_ot_hours || 0),
       Number(p.incentive || 0),
-      Number(p.bonus || 0),
       Number(p.employee_epf ?? p.epf_employee ?? 0),
       Number(p.employer_epf ?? p.epf_employer ?? 0),
       Number(p.employer_etf ?? p.etf_employer ?? 0)
@@ -1077,6 +1070,17 @@ async function restoreSession(){
 
 restoreSession();
 
+function showCompanyPage(page) {
+  const home = document.getElementById("companyHomePage");
+  const employees = document.getElementById("employeesPage");
+  if (!home || !employees) return;
+  const showEmployees = page === "employees";
+  home.classList.toggle("hidden", showEmployees);
+  employees.classList.toggle("hidden", !showEmployees);
+  if (showEmployees) loadEmployees();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
  async function openEmployees(){
   const { data: company, error } = await db
     .from("companies")
@@ -1198,6 +1202,8 @@ async function addEmployee(){
     : "Employee Saved Successfully!";
 
   editingEmployeeId = null;
+  const formTitle = document.getElementById("employeeFormTitle");
+  if (formTitle) formTitle.textContent = "Add New Employee";
 
   document.getElementById("empNo").value = "";
   document.getElementById("empName").value = "";
@@ -1243,6 +1249,8 @@ async function loadEmployees(){
   }
 
   const list = document.getElementById("employeeList");
+  const countSummary = document.getElementById("employeeCountSummary");
+  if (countSummary) countSummary.textContent = data.length;
 const employeeSelect = document.getElementById("manualEmployee");
 
 const payrollEmployeeSelect = document.getElementById("payrollEmployeeSelect");
@@ -1266,6 +1274,7 @@ if (employeeSelect) {
         employeeSelect.appendChild(option);
     });
 }
+  if (!list) return;
   list.innerHTML = "";
 
   if(!data.length){
@@ -1313,6 +1322,8 @@ async function editEmployee(id) {
   }
 
   editingEmployeeId = id;
+  showCompanyPage("employees");
+  document.getElementById("employeeFormTitle").textContent = "Edit Employee Details";
 
   document.getElementById("empNo").value = data.employee_no || "";
   document.getElementById("empName").value = data.full_name || "";
@@ -1878,7 +1889,6 @@ async function calculatePayroll(forceAll = false) {
     }
 
     const incentive = Number(document.getElementById("incentive").value || 0);
-    const bonus = Number(document.getElementById("bonus").value || 0);
     const stampDuty = Number(document.getElementById("stampDuty").value || 0);
     const monthStart = month + "-01";
     const [yearNum, monthNum] = month.split("-").map(Number);
@@ -1951,7 +1961,7 @@ async function calculatePayroll(forceAll = false) {
       const normalAmount = normalOTHours * hourlyRate * normalRate;
       const extraAmount = extraOTHours * hourlyRate * extraRate;
       const overtime = normalAmount + extraAmount;
-      const totalEarnings = basic + overtime + incentive + bonus;
+      const totalEarnings = basic + overtime + incentive;
 
       const employeeEPF = basic * 0.08;
       const employerEPF = basic * 0.12;
@@ -1984,7 +1994,6 @@ async function calculatePayroll(forceAll = false) {
         extra_ot_rate: extraRate,
         extra_ot_amount: money2(extraAmount),
         incentive: money2(incentive),
-        bonus: money2(bonus),
         stamp_duty: money2(stampDuty),
         epf_employee: money2(employeeEPF),
         epf_employer: money2(employerEPF),
@@ -2021,7 +2030,6 @@ async function calculatePayroll(forceAll = false) {
         noPayDays: noPayDays,
         noPayAmount: money2(noPayAmount),
         incentive: money2(incentive),
-        bonus: money2(bonus),
         stampDuty: money2(stampDuty),
         employeeEPF: money2(employeeEPF),
         employerEPF: money2(employerEPF),
@@ -2078,8 +2086,7 @@ rowsToExport.forEach((emp, index) => {
   ["Extra OT Amount", emp.extraOT],
   ["No Pay Days", emp.noPayDays],
   ["No Pay Amount", emp.noPayAmount],
-  ["Incentive / Allowance", emp.incentive],
-  ["Bonus", emp.bonus],
+  ["Incentive", emp.incentive],
   ["Stamp Duty", emp.stampDuty],
   ["Employee EPF 8%", emp.employeeEPF],
   ["Employer EPF 12%", emp.employerEPF],
@@ -2181,8 +2188,7 @@ function downloadPDF(individual = false) {
       ["Basic Salary", money(emp.basic)],
       ["Normal OT", money(emp.normalOT)],
       ["Extra OT", money(emp.extraOT)],
-      ["Incentive / Allowance", money(emp.incentive)],
-      ["Bonus", money(emp.bonus)]
+      ["Incentive", money(emp.incentive)]
     ];
     const deductions = [
       ["No Pay", money(emp.noPayAmount)],
@@ -2245,103 +2251,6 @@ function gxDrawChart(id,type,labels,datasets,extra={}){
    scales:type==="doughnut"?{}:{y:{beginAtZero:true}}},extra)
  });
 }
-
-let latestMonthlySummary = null;
-
-function summaryMoney(value) {
- return "LKR " + Number(value || 0).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
-}
-
-async function loadMonthlySummary(){
- const status=document.getElementById("monthlySummaryMessage");
- const month=document.getElementById("summaryMonth").value;
- if(!month){status.textContent="Please select a month.";return;}
- status.textContent="Loading monthly payroll summary...";
- try{
-  const auth=await db.auth.getUser();
-  if(auth.error || !auth.data.user) throw new Error("Please login again.");
-  const co=await db.from("companies").select("id,company_name")
-   .eq("auth_user_id",auth.data.user.id).eq("is_active",true).maybeSingle();
-  if(co.error) throw co.error;
-  if(!co.data) throw new Error("Active company not found.");
-  const {data:pays,error}=await db.from("payroll").select("*")
-   .eq("company_id",co.data.id).eq("salary_month",month+"-01");
-  if(error) throw error;
-  const rows=pays||[];
-  const sum=(...keys)=>rows.reduce((total,p)=>{
-   for(const key of keys){if(p[key]!==null && p[key]!==undefined) return total+Number(p[key]||0);}
-   return total;
-  },0);
-  const basic=sum("basic_salary");
-  const normalHours=sum("normal_ot_hours");
-  const extraHours=sum("extra_ot_hours");
-  const otHours=normalHours+extraHours;
-  const otPay=sum("overtime");
-  const allowances=sum("incentive");
-  const bonusTotal=sum("bonus");
-  const employeeEPF=sum("employee_epf","epf_employee");
-  const employerEPF=sum("employer_epf","epf_employer");
-  const etf=sum("employer_etf","etf_employer");
-  const gross=sum("total_earnings");
-  const net=sum("net_salary");
-  const totalEPF=employeeEPF+employerEPF;
-  const companyCost=gross+employerEPF+etf;
-  const values={
-   companyName:co.data.company_name,month,employeeCount:rows.length,basic,normalHours,extraHours,otHours,otPay,
-   allowances,bonusTotal,employeeEPF,employerEPF,totalEPF,etf,gross,net,companyCost,bonusRecorded:true
-  };
-  latestMonthlySummary=values;
-  const put=(id,value)=>document.getElementById(id).textContent=value;
-  put("sumEmployees",rows.length);
-  put("sumBasic",summaryMoney(basic));
-  put("sumOTHours",otHours.toFixed(2)+" hrs");
-  put("sumOTPay",summaryMoney(otPay));
-  put("sumAllowances",summaryMoney(allowances));
-  put("sumEmployeeEPF",summaryMoney(employeeEPF));
-  put("sumEmployerEPF",summaryMoney(employerEPF));
-  put("sumTotalEPF",summaryMoney(totalEPF));
-  put("sumETF",summaryMoney(etf));
-  put("sumBonus",summaryMoney(bonusTotal));
-  put("sumGross",summaryMoney(gross));
-  put("sumNet",summaryMoney(net));
-  put("sumCompanyCost",summaryMoney(companyCost));
-  status.textContent=rows.length
-   ?"Summary loaded for "+co.data.company_name+" ("+month+"): "+rows.length+" saved employee payroll records."
-   :"No saved payroll records found for "+month+". Calculate and save payroll first.";
- }catch(err){status.textContent="Monthly Summary Error: "+err.message;}
-}
-
-function downloadMonthlySummaryPDF(){
- const d=latestMonthlySummary;
- if(!d){alert("Please load the monthly summary first.");return;}
- if(!window.jspdf || !window.jspdf.jsPDF){alert("PDF library could not load. Refresh and try again.");return;}
- const {jsPDF}=window.jspdf;
- const doc=new jsPDF();
- doc.setFont("helvetica","bold");doc.setFontSize(16);
- doc.text(String(d.companyName||"Company")+" - Monthly Payroll Summary",14,18);
- doc.setFont("helvetica","normal");doc.setFontSize(10);
- doc.text("Salary Month: "+d.month,14,27);
- doc.text("Employees: "+d.employeeCount,14,34);
- const items=[
-  ["Total Basic Salary",d.basic],["Total OT Hours",d.otHours],["Total OT Pay",d.otPay],
-  ["Allowances / Incentives",d.allowances],["Employee EPF 8%",d.employeeEPF],
-  ["Employer EPF 12%",d.employerEPF],["Total EPF",d.totalEPF],["Employer ETF 3%",d.etf],
-  ["Total Bonuses",d.bonusTotal],["Total Gross Earnings",d.gross],
-  ["Total Net Salary",d.net],["Total Company Payroll Cost",d.companyCost]
- ];
- let y=45;
- items.forEach(([label,value])=>{
-  if(y>275){doc.addPage();y=20;}
-  doc.text(String(label),14,y);
-  doc.text(typeof value==="number"?Number(value).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2}):String(value),196,y,{align:"right"});
-  y+=10;
- });
- doc.setFontSize(8);
- doc.text("Company payroll cost = gross earnings + employer EPF + employer ETF.",14,Math.min(y+5,285));
- const safe=String(d.companyName||"Company").replace(/[^a-z0-9_-]+/gi,"_");
- doc.save("GuardX_"+safe+"_Monthly_Summary_"+d.month+".pdf");
-}
-
 async function loadAnalysis(){
  const status=document.getElementById("analysisMessage");
  const month=document.getElementById("analysisMonth").value;
@@ -2414,11 +2323,8 @@ async function loadAnalysis(){
  }catch(err){status.textContent="Analysis Error: "+err.message;}
 }
 document.addEventListener("DOMContentLoaded",function(){
- const currentMonth=new Date().toISOString().slice(0,7);
  const f=document.getElementById("analysisMonth");
- if(f) f.value=currentMonth;
- const summary=document.getElementById("summaryMonth");
- if(summary) summary.value=currentMonth;
+ if(f) f.value=new Date().toISOString().slice(0,7);
 });
 
 </script>
