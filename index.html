@@ -133,10 +133,10 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 #companyHomePage > #analysisPanel {width:100%; min-width:0}
 #companyHomePage > #monthlySummaryPanel {grid-area:summary}
 #companyHomePage > #analysisPanel {grid-area:analysis}
-#companyHomePage {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+#companyHomePage{display:block!important;width:100%;min-width:0}
 #companyHomePage > #monthlySummaryPanel,
-#companyHomePage > #analysisPanel {margin-top:12px}
-#companyHomePage > #homeModuleSection {grid-column:1 / -1}
+#companyHomePage > #analysisPanel {display:inline-block;vertical-align:top;width:calc(50% - 9px)!important;max-width:calc(50% - 9px);margin:12px 8px 0 0}
+#companyHomePage > #homeModuleSection {display:block;width:100%;margin-top:18px}
 #companyHomePage > .employee-summary-panel {display:none}
 .gx-module-section {margin-top:10px;padding:4px 0}
 .gx-module-heading h3 {margin:0 0 4px}
@@ -158,7 +158,7 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 .gx-page-heading button {min-width:130px}
 .gx-module-page > .panel {margin-top:12px}
 @media(max-width:900px){
- #companyHomePage {grid-template-columns:minmax(0,1fr)}
+ #companyHomePage{display:block!important}
  #companyHomePage > #homeModuleSection {grid-column:1}
 }
 @media(max-width:600px){
@@ -179,7 +179,7 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 #payrollPageContent > .panel,
 #reportsPageContent > .panel {display:block;width:100%;max-width:100%;min-width:0;margin:12px 0;padding:22px}
 .gx-module-page {display:block;width:100%;max-width:100%;min-width:0}
-#companyHomePage {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#companyHomePage{display:block!important}
 #companyHomePage > #monthlySummaryPanel,
 #companyHomePage > #analysisPanel {width:100%;max-width:100%;min-width:0}
 #companyHomePage > #homeModuleSection {width:100%;min-width:0}
@@ -195,6 +195,21 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
   #reportsPageContent input,
   #attendancePageContent select,
   #payrollPageContent select {max-width:100%}
+}
+
+
+/* Final responsive safeguard */
+#companyHomePage {display:block!important;width:100%;min-width:0}
+#companyHomePage > #monthlySummaryPanel,
+#companyHomePage > #analysisPanel {display:inline-block;vertical-align:top;width:calc(50% - 9px)!important;max-width:calc(50% - 9px);min-width:0}
+#companyHomePage > #homeModuleSection {display:block;width:100%;margin-top:18px}
+#attendancePage.hidden,#payrollPage.hidden,#reportsPage.hidden,
+#employeesPage.hidden,#allowancesPage.hidden,#bonusesPage.hidden {display:none!important}
+#attendancePage,#payrollPage,#reportsPage {display:block;width:100%;min-width:0}
+#attendancePageContent > .panel,#payrollPageContent > .panel,#reportsPageContent > .panel {display:block!important;width:100%!important;max-width:100%!important;min-width:0!important}
+@media(max-width:900px){
+ #companyHomePage > #monthlySummaryPanel,
+ #companyHomePage > #analysisPanel {display:block;width:100%!important;max-width:100%;margin:12px 0}
 }
 
 </style>
@@ -1294,6 +1309,7 @@ function arrangeCompanyModulePages() {
     if (panel && target && panel.parentElement !== target) target.appendChild(panel);
   });
 }
+arrangeCompanyModulePages();
 
 function showCompanyPage(page) {
   const pages = {
