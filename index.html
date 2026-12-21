@@ -1286,20 +1286,51 @@ async function editEmployee(id) {
   msg.textContent = "Edit Employee Details";
 }
 async function deleteEmployee(id) {
-  if (!confirm("Delete this employee?")) return;
-
-  const { error } = await db
-    .from("employees")
-    .delete()
-    .eq("id", id);
-
-  if (error) {
-    msg.textContent = "Delete Error: " + error.message;
+  if (!id) {
+    msg.textContent = "Delete Error: Employee ID is missing.";
     return;
   }
 
-  msg.textContent = "Employee Deleted Successfully!";
-  loadEmployees();
+  if (!confirm("Delete this employee? This will remove only the employee record. Existing attendance or payroll records will not be deleted.")) return;
+
+  msg.textContent = "Deleting employee...";
+
+  try {
+    // Resolve the logged-in user's company so deletion is limited to that company.
+    const { data: authData, error: authError } = await db.auth.getUser();
+    if (authError) throw authError;
+    if (!authData.user) throw new Error("Please login again.");
+
+    const { data: company, error: companyError } = await db
+      .from("companies")
+      .select("id")
+      .eq("auth_user_id", authData.user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (companyError) throw companyError;
+    if (!company) throw new Error("Active company account was not found.");
+
+    // RETURNING lets us detect when Row Level Security silently filters the DELETE.
+    const { data: deletedRows, error: deleteError } = await db
+      .from("employees")
+      .delete()
+      .eq("id", id)
+      .eq("company_id", company.id)
+      .select("id");
+
+    if (deleteError) throw deleteError;
+
+    if (!deletedRows || deletedRows.length === 0) {
+      throw new Error("No employee was deleted. Check the employees DELETE policy in Supabase (RLS), and confirm this employee belongs to your company.");
+    }
+
+    msg.textContent = "Employee deleted successfully.";
+    await loadEmployees();
+  } catch (error) {
+    console.error("Employee delete failed:", error);
+    msg.textContent = "DELETE FAILED: " + (error.message || String(error));
+  }
 }
 async function uploadAttendance() {
   const file = document.getElementById("attendanceFile").files[0];
