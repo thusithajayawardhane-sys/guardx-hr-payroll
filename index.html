@@ -275,6 +275,10 @@ SAVE ATTENDANCE
 
 <label>Enter EPF Number to view employee attendance & OT</label>
 <input type="text" id="payrollEPFSearch" placeholder="Enter EPF Number" oninput="previewEmployeeAttendance()">
+<label>Individual Bonus (LKR) – selected employee only</label>
+<input type="number" id="individualBonus" value="0" min="0" step="0.01">
+<p>Use this field when calculating one employee by EPF Number or Employee selection. For Calculate All, use the Bonus (LKR per employee) field above.</p>
+
 <div id="epfAttendancePreview" class="panel">Enter an EPF number after uploading the attendance PDF.</div>
 
 <h3>Payroll Options</h3>
@@ -289,7 +293,7 @@ SAVE ATTENDANCE
 <label>Incentive / Allowance (LKR per employee)</label>
 <input type="number" id="incentive" value="0" min="0" step="0.01">
 
-<label>Bonus (LKR per employee)</label>
+<label>Bonus (LKR per employee – Calculate All)</label>
 <input type="number" id="bonus" value="0" min="0" step="0.01">
 <p>When calculating all employees, the entered Bonus amount is applied to each employee. For different bonus amounts, calculate employees individually using EPF Number.</p>
 
@@ -309,11 +313,12 @@ SAVE ATTENDANCE
 
 <div class="panel" id="monthlySummaryPanel" style="width:100%">
 <h3>Monthly Payroll Summary</h3>
-<p>Company-wide totals from saved payroll records for the selected month.</p>
+<p>Company-only totals. Automatically refreshes after Attendance PDF upload and successful Payroll Calculate.</p>
 <label>Summary Month</label>
 <input type="month" id="summaryMonth">
 <button type="button" onclick="loadMonthlySummary()">LOAD MONTHLY SUMMARY</button>
 <button type="button" class="secondary" onclick="downloadMonthlySummaryPDF()">DOWNLOAD SUMMARY PDF</button>
+ <button type="button" class="secondary" onclick="downloadMonthlySummaryExcel()">DOWNLOAD SUMMARY EXCEL</button>
 <div class="analysis-kpis" id="monthlySummaryKpis">
  <div class="analysis-kpi"><span>Employee Count</span><strong id="sumEmployees">—</strong></div>
  <div class="analysis-kpi"><span>Total Basic Salary (LKR)</span><strong id="sumBasic">—</strong></div>
@@ -369,6 +374,7 @@ SAVE ATTENDANCE
  <div class="analysis-chart-card"><h4>Daily Attendance</h4><canvas id="attendanceAnalysisChart"></canvas></div>
  <div class="analysis-chart-card"><h4>Employee OT Hours</h4><canvas id="otAnalysisChart"></canvas></div>
  <div class="analysis-chart-card"><h4>Monthly Payroll Trend</h4><canvas id="trendAnalysisChart"></canvas></div>
+ <div class="analysis-chart-card"><h4>Total Company Salary Expense</h4><canvas id="companyExpenseChart"></canvas></div>
 </div>
 <p id="analysisMessage">Choose a month and tap LOAD ANALYSIS.</p>
 </div>
@@ -1917,7 +1923,9 @@ async function calculatePayroll(forceAll = false) {
     }
 
     const incentive = Number(document.getElementById("incentive").value || 0);
-    const bonus = Number(document.getElementById("bonus").value || 0);
+    const commonBonus = Number(document.getElementById("bonus").value || 0);
+    const individualBonusInput = Number(document.getElementById("individualBonus")?.value || 0);
+    const isSingleEmployeeCalculation = targetEmployees.length === 1 && (!!requestedEPF || !!selectedEmployeeId);
     const stampDuty = Number(document.getElementById("stampDuty").value || 0);
     const monthStart = month + "-01";
     const [yearNum, monthNum] = month.split("-").map(Number);
@@ -1953,6 +1961,7 @@ async function calculatePayroll(forceAll = false) {
 
     payrollRows = [];
     for (const emp of targetEmployees) {
+      const bonus = isSingleEmployeeCalculation ? individualBonusInput : commonBonus;
       const basic = Number(emp.basic_salary || 0);
       const empAttendance = attendanceByEmployee.get(emp.id) || [];
       const presentDates = new Set();
@@ -2071,6 +2080,15 @@ async function calculatePayroll(forceAll = false) {
       });
     }
 
+    // Refresh the dashboard summary and charts from this signed-in company's saved payroll.
+    const savedMonth = month;
+    const summaryMonthInput = document.getElementById("summaryMonth");
+    const analysisMonthInput = document.getElementById("analysisMonth");
+    if (summaryMonthInput) summaryMonthInput.value = savedMonth;
+    if (analysisMonthInput) analysisMonthInput.value = savedMonth;
+    await loadMonthlySummary();
+    await loadAnalysis();
+
     result.innerHTML =
       "<h3>" + company.company_name + "</h3>" +
       "<p>Payroll Month: " + month + "</p>" +
@@ -2118,7 +2136,7 @@ rowsToExport.forEach((emp, index) => {
   ["No Pay Days", emp.noPayDays],
   ["No Pay Amount", emp.noPayAmount],
   ["Incentive / Allowance", emp.incentive],
-  ["Bonus", emp.bonus],
+  ["Individual Bonus", emp.bonus],
   ["Stamp Duty", emp.stampDuty],
   ["Employee EPF 8%", emp.employeeEPF],
   ["Employer EPF 12%", emp.employerEPF],
@@ -2365,7 +2383,7 @@ function downloadMonthlySummaryPDF(){
   ["Total Basic Salary",d.basic],["Total OT Hours",d.otHours],["Total OT Pay",d.otPay],
   ["Allowances / Incentives",d.allowances],["Employee EPF 8%",d.employeeEPF],
   ["Employer EPF 12%",d.employerEPF],["Total EPF",d.totalEPF],["Employer ETF 3%",d.etf],
-  ["Total Bonuses",d.bonusTotal],["Total Gross Earnings",d.gross],
+  ["Total Bonus (all employees)",d.bonusTotal],["Total Gross Earnings",d.gross],
   ["Total Net Salary",d.net],["Total Company Payroll Cost",d.companyCost]
  ];
  let y=45;
@@ -2379,6 +2397,27 @@ function downloadMonthlySummaryPDF(){
  doc.text("Company payroll cost = gross earnings + employer EPF + employer ETF.",14,Math.min(y+5,285));
  const safe=String(d.companyName||"Company").replace(/[^a-z0-9_-]+/gi,"_");
  doc.save("GuardX_"+safe+"_Monthly_Summary_"+d.month+".pdf");
+}
+
+function downloadMonthlySummaryExcel(){
+ const d=latestMonthlySummary;
+ if(!d){alert("Please load the monthly summary first.");return;}
+ if(!window.XLSX){alert("Excel library could not load. Refresh and try again.");return;}
+ const rows=[
+  ["Company",d.companyName],["Salary Month",d.month],["Employee Count",d.employeeCount],
+  ["Total Basic Salary",d.basic],["Total OT Hours",d.otHours],["Total OT Pay",d.otPay],
+  ["Allowances / Incentives",d.allowances],["Total Bonus",d.bonusTotal],
+  ["Employee EPF 8%",d.employeeEPF],["Employer EPF 12%",d.employerEPF],
+  ["Total EPF",d.totalEPF],["Employer ETF 3%",d.etf],
+  ["Total Gross Earnings",d.gross],["Total Net Salary",d.net],
+  ["Total Company Salary Expense",d.companyCost]
+ ];
+ const wb=XLSX.utils.book_new();
+ const ws=XLSX.utils.aoa_to_sheet(rows);
+ ws["!cols"]=[{wch:34},{wch:24}];
+ XLSX.utils.book_append_sheet(wb,ws,"Monthly Summary");
+ const safe=String(d.companyName||"Company").replace(/[^a-z0-9_-]+/gi,"_");
+ XLSX.writeFile(wb,"GuardX_"+safe+"_Monthly_Summary_"+d.month+".xlsx");
 }
 
 async function loadAnalysis(){
@@ -2416,8 +2455,8 @@ async function loadAnalysis(){
   document.getElementById("anaAttendance").textContent=attendance.length;
 
   gxDrawChart("salaryAnalysisChart","doughnut",
-   ["Basic Salary","Overtime","Incentive","Deductions"],
-   [{data:[sum("basic_salary"),sum("overtime"),sum("incentive"),sum("total_deductions","deductions")],
+   ["Basic Salary","Overtime","Incentive","Bonus","Deductions"],
+   [{data:[sum("basic_salary"),sum("overtime"),sum("incentive"),sum("bonus"),sum("total_deductions","deductions")],
     backgroundColor:["#1769aa","#13a89e","#f0b44c","#d96b6b"],borderWidth:0}],
    {plugins:{legend:{position:"bottom"}}});
 
@@ -2439,14 +2478,29 @@ async function loadAnalysis(){
 
   const months=[];
   for(let i=5;i>=0;i--) months.push(new Date(Date.UTC(parts[0],parts[1]-1-i,1)).toISOString().slice(0,7));
-  const tr=await db.from("payroll").select("salary_month,net_salary").eq("company_id",co.data.id)
+  const tr=await db.from("payroll")
+   .select("salary_month,net_salary,total_earnings,employer_epf,epf_employer,employer_etf,etf_employer")
+   .eq("company_id",co.data.id)
    .gte("salary_month",months[0]+"-01").lte("salary_month",months[5]+"-01");
   if(tr.error) throw tr.error;
-  const totals={};months.forEach(m=>totals[m]=0);
-  (tr.data||[]).forEach(p=>{const m=String(p.salary_month||"").slice(0,7);if(Object.prototype.hasOwnProperty.call(totals,m))totals[m]+=Number(p.net_salary||0);});
+  const totals={}, expenseTotals={};months.forEach(m=>{totals[m]=0;expenseTotals[m]=0;});
+  (tr.data||[]).forEach(p=>{
+   const m=String(p.salary_month||"").slice(0,7);
+   if(Object.prototype.hasOwnProperty.call(totals,m)){
+    totals[m]+=Number(p.net_salary||0);
+    const gross=Number(p.total_earnings||0);
+    const employerEPF=Number(p.employer_epf??p.epf_employer??0);
+    const employerETF=Number(p.employer_etf??p.etf_employer??0);
+    expenseTotals[m]+=gross+employerEPF+employerETF;
+   }
+  });
   gxDrawChart("trendAnalysisChart","line",months,
    [{label:"Net Payroll (LKR)",data:months.map(m=>totals[m]),borderColor:"#1769aa",
     backgroundColor:"rgba(23,105,170,.12)",fill:true,tension:.3}]);
+  gxDrawChart("companyExpenseChart","bar",months,
+   [{label:"Total Company Salary Expense (LKR)",data:months.map(m=>expenseTotals[m]),
+    backgroundColor:"#13a89e",borderRadius:5}],
+   {plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}});
   status.textContent=pays.length
    ?"Charts loaded: "+pays.length+" payroll records and "+attendance.length+" attendance records."
    :"No saved payroll records for this month. Upload attendance and calculate payroll to populate salary and OT charts.";
