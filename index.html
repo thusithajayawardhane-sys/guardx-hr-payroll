@@ -74,6 +74,7 @@ button.secondary{background:#40516a}
   <div id="superCompanySummary"></div>
   <div class="management-actions">
     <button onclick="loadSuperCompanyEmployees()">EMPLOYEES</button>
+    <button onclick="showSuperSubscription()">SUBSCRIPTION</button>
     <button onclick="loadSuperCompanyAttendance()">ATTENDANCE</button>
     <button onclick="loadSuperCompanyPayroll()">PAYROLL</button>
     <button class="secondary" onclick="downloadSuperCompanyAttendanceExcel()">ATTENDANCE EXCEL</button>
@@ -81,6 +82,12 @@ button.secondary{background:#40516a}
     <button class="secondary" onclick="downloadSuperCompanyPayrollExcel()">PAYROLL EXCEL</button>
     <button class="secondary" onclick="downloadSuperCompanyPayrollPDF()">PAYROLL PDF</button>
     <button class="secondary" onclick="closeSuperCompany()">CLOSE DETAILS</button>
+  </div>
+  <div id="superSubscriptionPanel" class="panel hidden">
+    <h4>Company Subscription</h4>
+    <label>Subscription Expiry Date</label>
+    <input type="date" id="superSubscriptionExpiry">
+    <button onclick="saveSuperSubscription()">SAVE SUBSCRIPTION</button>
   </div>
   <div id="superCompanyData" class="management-scroll">Select a section above.</div>
 </div>
@@ -338,7 +345,7 @@ async function loadAllCompanies() {
     if (roleData?.role !== "super_admin") throw new Error("Super Admin access required.");
 
     const { data, error } = await db.from("companies")
-      .select("id, company_name, auth_user_id, is_active")
+      .select("id, company_name, auth_user_id, is_active, subscription_expires_at")
       .order("company_name");
     if (error) throw error;
     const companies = data || [];
@@ -390,6 +397,9 @@ async function openSuperCompany(company) {
   document.getElementById("superCompanyTitle").textContent = company.company_name;
   document.getElementById("superCompanySummary").textContent =
     "Status: " + (company.is_active ? "Active" : "Inactive") + " | Company ID: " + company.id;
+  document.getElementById("superSubscriptionExpiry").value =
+    company.subscription_expires_at ? String(company.subscription_expires_at).slice(0, 10) : "";
+  document.getElementById("superSubscriptionPanel").classList.add("hidden");
   document.getElementById("superCompanyData").textContent = "Loading company employees...";
   await loadSuperCompanyEmployees();
 }
@@ -398,6 +408,89 @@ function closeSuperCompany() {
   selectedSuperEmployees = [];
   document.getElementById("superCompanyDetails").classList.add("hidden");
 }
+
+function showSuperSubscription() {
+  if (!selectedSuperCompany) return;
+  document.getElementById("superSubscriptionPanel").classList.remove("hidden");
+  document.getElementById("superCompanyData").textContent =
+    "Set the expiry date and save. Existing subscription price is not changed.";
+}
+async function saveSuperSubscription() {
+  if (!selectedSuperCompany) return;
+  const expiry = document.getElementById("superSubscriptionExpiry").value;
+  if (!expiry) {
+    alert("Please select a subscription expiry date.");
+    return;
+  }
+  try {
+    const { error } = await db.from("companies")
+      .update({ subscription_expires_at: expiry })
+      .eq("id", selectedSuperCompany.id);
+    if (error) throw error;
+    selectedSuperCompany.subscription_expires_at = expiry;
+    document.getElementById("superCompanySummary").textContent =
+      "Status: " + (selectedSuperCompany.is_active ? "Active" : "Inactive") +
+      " | Subscription expires: " + expiry + " | Company ID: " + selectedSuperCompany.id;
+    msg.textContent = "Subscription expiry saved.";
+    await loadAllCompanies();
+  } catch (error) {
+    msg.textContent = "Subscription update failed: " + error.message;
+  }
+}
+async function editSuperEmployee(employee) {
+  const updated = {
+    employee_no: prompt("Employee Number:", employee.employee_no || ""),
+    full_name: prompt("Full Name:", employee.full_name || ""),
+    epf_number: prompt("EPF Number:", employee.epf_number || ""),
+    designation: prompt("Designation:", employee.designation || ""),
+    basic_salary: prompt("Basic Salary (LKR):", employee.basic_salary ?? "")
+  };
+  if (Object.values(updated).some(v => v === null)) {
+    msg.textContent = "Employee edit cancelled.";
+    return;
+  }
+  if (!updated.employee_no.trim() || !updated.full_name.trim()) {
+    alert("Employee Number and Full Name are required.");
+    return;
+  }
+  const salary = Number(updated.basic_salary);
+  if (!Number.isFinite(salary) || salary < 0) {
+    alert("Enter a valid non-negative basic salary.");
+    return;
+  }
+  updated.employee_no = updated.employee_no.trim();
+  updated.full_name = updated.full_name.trim();
+  updated.epf_number = updated.epf_number.trim();
+  updated.designation = updated.designation.trim();
+  updated.basic_salary = salary;
+  try {
+    const { error } = await db.from("employees")
+      .update(updated)
+      .eq("id", employee.id)
+      .eq("company_id", selectedSuperCompany.id);
+    if (error) throw error;
+    msg.textContent = "Employee details updated.";
+    await loadSuperCompanyEmployees();
+  } catch (error) {
+    msg.textContent = "Employee update failed: " + error.message;
+  }
+}
+async function deleteSuperEmployee(employee) {
+  const label = (employee.full_name || "this employee") + " (" + (employee.employee_no || "") + ")";
+  if (!confirm("Permanently delete " + label + "? Related attendance/payroll records may prevent deletion or may remain depending on database rules.")) return;
+  try {
+    const { error } = await db.from("employees")
+      .delete()
+      .eq("id", employee.id)
+      .eq("company_id", selectedSuperCompany.id);
+    if (error) throw error;
+    msg.textContent = "Employee deleted.";
+    await loadSuperCompanyEmployees();
+  } catch (error) {
+    msg.textContent = "Employee delete failed: " + error.message;
+  }
+}
+
 async function loadSuperCompanyEmployees() {
   if (!selectedSuperCompany) return;
   const box = document.getElementById("superCompanyData");
@@ -408,12 +501,24 @@ async function loadSuperCompanyEmployees() {
     if (error) throw error;
     selectedSuperEmployees = data || [];
     if (!selectedSuperEmployees.length) { box.textContent = "No employees registered."; return; }
-    const rows = selectedSuperEmployees.map(e => [
-      e.employee_no, e.full_name, e.epf_number, e.designation,
-      e.basic_salary, e.employment_status, e.phone
-    ]);
+    const rows = selectedSuperEmployees.map(e => {
+      const actions = document.createElement("div");
+      actions.className = "management-actions";
+      const edit = document.createElement("button");
+      edit.textContent = "EDIT";
+      edit.onclick = () => editSuperEmployee(e);
+      const del = document.createElement("button");
+      del.textContent = "DELETE";
+      del.className = "secondary";
+      del.onclick = () => deleteSuperEmployee(e);
+      actions.append(edit, del);
+      return [
+        e.employee_no, e.full_name, e.epf_number, e.designation,
+        e.basic_salary, e.employment_status, e.phone, actions
+      ];
+    });
     box.replaceChildren(superTable(
-      ["Employee No", "Name", "EPF No", "Designation", "Basic Salary (LKR)", "Status", "Phone"], rows
+      ["Employee No", "Name", "EPF No", "Designation", "Basic Salary (LKR)", "Status", "Phone", "Manage"], rows
     ));
     msg.textContent = "Loaded " + selectedSuperEmployees.length + " employees for " + selectedSuperCompany.company_name + ".";
   } catch (error) {
