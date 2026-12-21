@@ -234,9 +234,12 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 <h3>Attendance Management</h3>
 
 <label>Upload Hikvision Attendance PDF</label>
-<input type="file" id="attendanceFile" accept=".pdf,application/pdf">
-
-<button onclick="uploadAttendance()">UPLOAD ATTENDANCE</button>
+<input type="file" id="attendanceFile" accept=".pdf,application/pdf" onchange="showAttendanceFileName()">
+<p id="attendanceFileStatus" aria-live="polite">No file selected.</p>
+<div class="management-actions">
+  <button type="button" class="secondary" onclick="clearAttendanceFile()">REMOVE SELECTED FILE</button>
+  <button type="button" onclick="uploadAttendance()">UPLOAD ATTENDANCE</button>
+</div>
 
 
 <h3>Manual Attendance Entry</h3>
@@ -1332,11 +1335,29 @@ async function deleteEmployee(id) {
     msg.textContent = "ARCHIVE FAILED: " + (error.message || String(error));
   }
 }
+function showAttendanceFileName() {
+  const input = document.getElementById("attendanceFile");
+  const status = document.getElementById("attendanceFileStatus");
+  const file = input && input.files ? input.files[0] : null;
+  if (status) status.textContent = file ? "Selected file: " + file.name : "No file selected.";
+}
+
+function clearAttendanceFile() {
+  const input = document.getElementById("attendanceFile");
+  if (input) input.value = "";
+  showAttendanceFileName();
+  msg.textContent = "Selected attendance file removed. No database records were changed.";
+}
+
 async function uploadAttendance() {
   const file = document.getElementById("attendanceFile").files[0];
 
   if (!file) {
     msg.textContent = "Please select the Hikvision Attendance PDF file.";
+    return;
+  }
+  if (!(file.name || "").toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+    msg.textContent = "Wrong file type. Please remove this file and select the Hikvision Attendance PDF (.pdf).";
     return;
   }
 
@@ -1612,7 +1633,10 @@ async function uploadAttendance() {
     msg.textContent = "PDF import successful! New employees: " + employeesCreated +
       " | Existing employee profiles completed: " + employeesUpdated +
       " | Attendance records imported: " + saved +
-      ". Review Employee List for any details not included in the CSV.";
+      ". Review Employee List for any details not included in the PDF.";
+    // Remove the selected PDF from the browser immediately after a successful import.
+    document.getElementById("attendanceFile").value = "";
+    showAttendanceFileName();
 
   } catch (error) {
     msg.textContent = "Attendance / Employee Import Error: " + error.message;
