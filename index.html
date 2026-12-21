@@ -127,6 +127,49 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
   .company-brand-copy p{font-size:8px;letter-spacing:.7px}
 }
 
+
+/* GuardX dashboard: summary + analysis on Home, remaining modules on separate pages */
+#companyHomePage > #monthlySummaryPanel,
+#companyHomePage > #analysisPanel {width:100%; min-width:0}
+#companyHomePage > #monthlySummaryPanel {grid-area:summary}
+#companyHomePage > #analysisPanel {grid-area:analysis}
+#companyHomePage {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+#companyHomePage > #monthlySummaryPanel,
+#companyHomePage > #analysisPanel {margin-top:12px}
+#companyHomePage > #homeModuleSection {grid-column:1 / -1}
+#companyHomePage > .employee-summary-panel {display:none}
+.gx-module-section {margin-top:10px;padding:4px 0}
+.gx-module-heading h3 {margin:0 0 4px}
+.gx-module-heading p {margin:0 0 12px;font-size:13px}
+.gx-module-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.gx-module-card {width:100%;min-width:0;min-height:126px;margin:0;padding:18px 20px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;text-align:left;white-space:normal;border:1px solid var(--gx-border);border-radius:15px;background:#eef6ff;color:var(--gx-navy);box-shadow:0 3px 10px rgba(20,55,82,.05)}
+.gx-module-card:hover {transform:translateY(-2px);filter:brightness(.99)}
+.gx-module-icon {font-size:27px;line-height:1;color:#0875c9;font-weight:800}
+.gx-module-card strong {font-size:17px;color:#102b45}
+.gx-module-card small {font-size:12px;font-weight:500;color:#61758a}
+.gx-attendance {background:#eaf9ef}.gx-attendance .gx-module-icon{color:#168347}
+.gx-payroll {background:#f2efff}.gx-payroll .gx-module-icon{color:#7752cc}
+.gx-allowances {background:#fff9e9}.gx-allowances .gx-module-icon{color:#d99000}
+.gx-bonuses {background:#fff0f4}.gx-bonuses .gx-module-icon{color:#d33c7b}
+.gx-reports {background:#edf5ff}.gx-reports .gx-module-icon{color:#1769aa}
+.gx-page-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0 10px}
+.gx-page-heading h2 {margin:0 0 4px}
+.gx-page-heading p {margin:0}
+.gx-page-heading button {min-width:130px}
+.gx-module-page > .panel {margin-top:12px}
+@media(max-width:900px){
+ #companyHomePage {grid-template-columns:minmax(0,1fr)}
+ #companyHomePage > #homeModuleSection {grid-column:1}
+}
+@media(max-width:600px){
+ .gx-module-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .gx-module-card {min-height:112px;padding:13px 12px}
+ .gx-module-card strong {font-size:15px}
+ .gx-module-card small {font-size:11px}
+ .gx-page-heading {align-items:flex-start}
+ .gx-page-heading button {width:100%}
+}
+
 </style>
 </head>
 <body>
@@ -254,8 +297,8 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
 </div>
 
 <div class="panel" id="analysisPanel" style="display:block;width:100%">
-<h3>Payroll & Attendance Analysis</h3>
-<p>Monthly analysis from saved payroll and attendance records.</p>
+<h3>Payroll & Allowance Analysis</h3>
+<p>Monthly payroll, allowance, salary breakdown and attendance insights.</p>
 <label>Analysis Month</label>
 <input type="month" id="analysisMonth">
 <button type="button" onclick="loadAnalysis()">LOAD ANALYSIS</button>
@@ -284,7 +327,7 @@ body:has(#companyDashboard:not(.hidden)) .card>h2{display:none}
   <button type="button" onclick="showCompanyPage('employees')">OPEN EMPLOYEE PAGE</button>
 </div>
 
-<div class="panel">
+<div class="panel" id="attendanceManagementPanel">
 <h3>Attendance Management</h3>
 
 <label>Upload Hikvision Attendance PDF</label>
@@ -322,7 +365,7 @@ SAVE ATTENDANCE
 
 </div>
 
-<div class="panel">
+<div class="panel" id="salaryPayrollPanel">
 <h3>Salary & Payroll</h3>
 
 <input type="month" id="payrollMonth" onchange="previewEmployeeAttendance()">
@@ -365,7 +408,7 @@ SAVE ATTENDANCE
 <div id="payrollResult"></div>
 </div>
 
-<div class="panel">
+<div class="panel" id="monthlyReportsPanel">
 <h3>Monthly Reports</h3>
 
 <input type="month" id="reportMonth">
@@ -382,7 +425,55 @@ SAVE ATTENDANCE
 
 
 
+
+<div class="gx-module-section" id="homeModuleSection">
+  <div class="gx-module-heading">
+    <div><h3>Management Modules</h3><p>Open a section to manage its records.</p></div>
+  </div>
+  <div class="gx-module-grid">
+    <button type="button" class="gx-module-card gx-employees" onclick="showCompanyPage('employees')">
+      <span class="gx-module-icon">♙</span><strong>Employees</strong><small>Manage employee details</small>
+    </button>
+    <button type="button" class="gx-module-card gx-attendance" onclick="showCompanyPage('attendance')">
+      <span class="gx-module-icon">▣</span><strong>Attendance</strong><small>Upload and manage attendance</small>
+    </button>
+    <button type="button" class="gx-module-card gx-payroll" onclick="showCompanyPage('payroll')">
+      <span class="gx-module-icon">▦</span><strong>Payroll</strong><small>Calculate monthly salary</small>
+    </button>
+    <button type="button" class="gx-module-card gx-allowances" onclick="showCompanyPage('allowances')">
+      <span class="gx-module-icon">◆</span><strong>Allowances</strong><small>Manage employee incentives</small>
+    </button>
+    <button type="button" class="gx-module-card gx-bonuses" onclick="showCompanyPage('bonuses')">
+      <span class="gx-module-icon">✿</span><strong>Bonuses</strong><small>Manage employee bonuses</small>
+    </button>
+    <button type="button" class="gx-module-card gx-reports" onclick="showCompanyPage('reports')">
+      <span class="gx-module-icon">▥</span><strong>Reports</strong><small>Download payroll and attendance</small>
+    </button>
+  </div>
+</div>
 </div><!-- companyHomePage -->
+
+<section id="attendancePage" class="gx-module-page hidden">
+  <div class="gx-page-heading"><div><h2>Attendance Management</h2><p>Upload Hikvision attendance and manage daily records.</p></div><button type="button" class="secondary" onclick="showCompanyPage('home')">BACK TO HOME</button></div>
+  <div id="attendancePageContent"></div>
+</section>
+<section id="payrollPage" class="gx-module-page hidden">
+  <div class="gx-page-heading"><div><h2>Salary & Payroll</h2><p>Calculate monthly salary, overtime, deductions and net pay.</p></div><button type="button" class="secondary" onclick="showCompanyPage('home')">BACK TO HOME</button></div>
+  <div id="payrollPageContent"></div>
+</section>
+<section id="allowancesPage" class="gx-module-page hidden">
+  <div class="gx-page-heading"><div><h2>Allowances Management</h2><p>Manage monthly employee incentives and allowances through payroll calculation.</p></div><button type="button" class="secondary" onclick="showCompanyPage('home')">BACK TO HOME</button></div>
+  <div class="panel"><h3>Allowance / Incentive Settings</h3><p>Set the allowance amount per employee in the Payroll module. The saved amount is included in the monthly payroll summary and allowance analysis.</p><button type="button" onclick="showCompanyPage('payroll')">OPEN PAYROLL SETTINGS</button></div>
+</section>
+<section id="bonusesPage" class="gx-module-page hidden">
+  <div class="gx-page-heading"><div><h2>Bonus Management</h2><p>Manage individual or company-wide employee bonuses.</p></div><button type="button" class="secondary" onclick="showCompanyPage('home')">BACK TO HOME</button></div>
+  <div class="panel"><h3>Bonus Settings</h3><p>Set a bonus for all employees or calculate an individual employee using their EPF number in the Payroll module. Saved bonuses appear separately in the monthly payroll summary.</p><button type="button" onclick="showCompanyPage('payroll')">OPEN PAYROLL SETTINGS</button></div>
+</section>
+<section id="reportsPage" class="gx-module-page hidden">
+  <div class="gx-page-heading"><div><h2>Monthly Reports</h2><p>Download company-wide or individual employee paysheets.</p></div><button type="button" class="secondary" onclick="showCompanyPage('home')">BACK TO HOME</button></div>
+  <div id="reportsPageContent"></div>
+</section>
+
 
 <section id="employeesPage" class="hidden">
   <div class="employee-page-heading">
@@ -1163,14 +1254,35 @@ restoreSession();
 }
 
 
+
+function arrangeCompanyModulePages() {
+  const moves = [
+    ["attendanceManagementPanel", "attendancePageContent"],
+    ["salaryPayrollPanel", "payrollPageContent"],
+    ["monthlyReportsPanel", "reportsPageContent"]
+  ];
+  moves.forEach(([panelId, targetId]) => {
+    const panel = document.getElementById(panelId);
+    const target = document.getElementById(targetId);
+    if (panel && target && panel.parentElement !== target) target.appendChild(panel);
+  });
+}
+
 function showCompanyPage(page) {
-  const home = document.getElementById("companyHomePage");
-  const employees = document.getElementById("employeesPage");
-  if (!home || !employees) return;
-  const showEmployees = page === "employees";
-  home.classList.toggle("hidden", showEmployees);
-  employees.classList.toggle("hidden", !showEmployees);
-  if (showEmployees) loadEmployees();
+  const pages = {
+    home: "companyHomePage",
+    employees: "employeesPage",
+    attendance: "attendancePage",
+    payroll: "payrollPage",
+    allowances: "allowancesPage",
+    bonuses: "bonusesPage",
+    reports: "reportsPage"
+  };
+  Object.entries(pages).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("hidden", key !== page);
+  });
+  if (page === "employees") loadEmployees();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
