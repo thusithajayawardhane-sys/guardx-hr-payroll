@@ -76,6 +76,8 @@ button.secondary{background:#40516a}
     <button onclick="loadSuperCompanyEmployees()">EMPLOYEES</button>
     <button onclick="loadSuperCompanyAttendance()">ATTENDANCE</button>
     <button onclick="loadSuperCompanyPayroll()">PAYROLL</button>
+    <button class="secondary" onclick="downloadSuperCompanyAttendanceExcel()">ATTENDANCE EXCEL</button>
+    <button class="secondary" onclick="downloadSuperCompanyAttendancePDF()">ATTENDANCE PDF</button>
     <button class="secondary" onclick="downloadSuperCompanyPayrollExcel()">PAYROLL EXCEL</button>
     <button class="secondary" onclick="downloadSuperCompanyPayrollPDF()">PAYROLL PDF</button>
     <button class="secondary" onclick="closeSuperCompany()">CLOSE DETAILS</button>
@@ -436,7 +438,17 @@ async function loadSuperCompanyAttendance() {
       .in("employee_id", ids).order("attendance_date", { ascending: false }).limit(2000);
     if (error) throw error;
     const employeeMap = new Map(selectedSuperEmployees.map(e => [e.id, e]));
-    const rows = (data || []).map(a => {
+    selectedSuperAttendanceRows = (data || []).map(a => {
+      const emp = employeeMap.get(a.employee_id);
+      return {
+        employee_no: emp ? emp.employee_no : "",
+        employee_name: emp ? emp.full_name : "",
+        attendance_date: a.attendance_date || "",
+        check_in: a.check_in || "",
+        check_out: a.check_out || ""
+      };
+    });
+    const rows = selectedSuperAttendanceRows.map(a => {
       const emp = employeeMap.get(a.employee_id);
       return [emp ? (emp.employee_no + " - " + emp.full_name) : a.employee_id,
         a.attendance_date, a.check_in, a.check_out];
@@ -447,6 +459,113 @@ async function loadSuperCompanyAttendance() {
   } catch (error) {
     box.textContent = "Attendance access error: " + error.message;
   }
+}
+
+
+function downloadSuperCompanyAttendanceExcel() {
+  if (!selectedSuperCompany) {
+    alert("Please select a company first.");
+    return;
+  }
+  if (!selectedSuperAttendanceRows.length) {
+    alert("Please open ATTENDANCE first to load attendance records.");
+    return;
+  }
+  if (!window.XLSX) {
+    alert("Excel library could not load. Please refresh and try again.");
+    return;
+  }
+  const rows = [[
+    "Company", "Employee No", "Employee Name", "Attendance Date", "Check In", "Check Out"
+  ]];
+  selectedSuperAttendanceRows.forEach(a => rows.push([
+    selectedSuperCompany.company_name,
+    a.employee_no,
+    a.employee_name,
+    a.attendance_date,
+    a.check_in,
+    a.check_out
+  ]));
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{wch:24},{wch:16},{wch:26},{wch:18},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, ws, "Attendance");
+  const safeName = selectedSuperCompany.company_name.replace(/[^a-z0-9_-]+/gi, "_");
+  XLSX.writeFile(wb, "GuardX_" + safeName + "_Attendance.xlsx");
+}
+
+function downloadSuperCompanyAttendancePDF() {
+  if (!selectedSuperCompany) {
+    alert("Please select a company first.");
+    return;
+  }
+  if (!selectedSuperAttendanceRows.length) {
+    alert("Please open ATTENDANCE first to load attendance records.");
+    return;
+  }
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert("PDF library could not load. Please refresh and try again.");
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({orientation:"landscape", unit:"mm", format:"a4"});
+  const companyName = String(selectedSuperCompany.company_name || "Company");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.text(companyName + " - Attendance Report", 14, 15);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text("Generated: " + new Date().toLocaleString(), 14, 21);
+
+  const headers = ["Employee No", "Employee Name", "Date", "Check In", "Check Out"];
+  const widths = [32, 70, 42, 42, 42];
+  const left = 14;
+  const right = 14;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const usable = pageWidth - left - right;
+  const scale = usable / widths.reduce((a,b) => a+b, 0);
+  const colWidths = widths.map(w => w * scale);
+  let y = 29;
+
+  function drawHeader() {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    let x = left;
+    headers.forEach((h, i) => {
+      doc.text(h, x + 1, y);
+      x += colWidths[i];
+    });
+    y += 3;
+    doc.line(left, y, left + usable, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+  }
+  drawHeader();
+
+  selectedSuperAttendanceRows.forEach(a => {
+    if (y > 185) {
+      doc.addPage();
+      y = 16;
+      drawHeader();
+    }
+    const vals = [
+      String(a.employee_no || "-"),
+      String(a.employee_name || "-"),
+      String(a.attendance_date || "-"),
+      String(a.check_in || "-"),
+      String(a.check_out || "-")
+    ];
+    let x = left;
+    vals.forEach((v, i) => {
+      const maxChars = Math.max(8, Math.floor(colWidths[i] / 2));
+      if (v.length > maxChars) v = v.slice(0, maxChars - 3) + "...";
+      doc.text(v, x + 1, y);
+      x += colWidths[i];
+    });
+    y += 7;
+  });
+  const safeName = companyName.replace(/[^a-z0-9_-]+/gi, "_");
+  doc.save("GuardX_" + safeName + "_Attendance.pdf");
 }
 
 function downloadSuperCompanyPayrollExcel() {
