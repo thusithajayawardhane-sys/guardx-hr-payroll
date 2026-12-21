@@ -103,6 +103,17 @@ button.secondary{background:#40516a}
     <button onclick="saveSuperSubscription()">SAVE / RENEW ONE YEAR</button>
     <p>New subscriptions start on the activation date and run for one year.</p>
     <hr>
+    <h4>Invoice Business Details</h4>
+    <label>GuardX Business Address</label>
+    <input id="invoiceBusinessAddress" placeholder="Enter GuardX business address">
+    <label>GuardX Contact Number</label>
+    <input id="invoiceBusinessPhone" placeholder="Enter contact number">
+    <label>GuardX Email</label>
+    <input id="invoiceBusinessEmail" type="email" placeholder="Enter business email">
+    <label>Authorized Signatory</label>
+    <input id="invoiceAuthorizedSignatory" placeholder="Name / Authorized Officer">
+    <p class="small-note">These invoice details are saved in this browser on this device.</p>
+    <hr>
     <h4>Record Subscription Payment</h4>
     <label>Amount (LKR)</label>
     <input type="number" id="subscriptionPaymentAmount" min="0" step="0.01" placeholder="15000">
@@ -121,7 +132,7 @@ button.secondary{background:#40516a}
     <input id="subscriptionPaymentNotes" placeholder="Optional notes">
     <button onclick="recordSubscriptionPayment()">SAVE PAYMENT</button>
     <div class="management-actions">
-      <button class="secondary" onclick="downloadSubscriptionInvoice()">DOWNLOAD INVOICE PDF</button>
+      <button class="secondary" onclick="downloadSubscriptionInvoice()">DOWNLOAD LATEST SAVED INVOICE PDF</button>
       <button class="secondary" onclick="loadSubscriptionHistory()">REFRESH RENEWAL HISTORY</button>
     </div>
     <h4>Renewal History</h4>
@@ -577,6 +588,7 @@ function showSuperSubscription() {
   document.getElementById("superSubscriptionPanel").classList.remove("hidden");
   document.getElementById("subscriptionPaymentDate").value = todayIsoDate();
   document.getElementById("subscriptionPaymentAmount").value = "15000";
+  loadInvoiceBusinessDetails();
   document.getElementById("superCompanyData").textContent =
     "Set the expiry date and save. Existing subscription price is not changed.";
   loadSubscriptionHistory();
@@ -636,7 +648,7 @@ async function loadSubscriptionHistory() {
         .eq("company_id", selectedSuperCompany.id)
         .order("changed_at", {ascending:false}),
       db.from("subscription_payments")
-        .select("amount_lkr, paid_on, payment_method, reference, notes, created_at")
+        .select("id, amount_lkr, paid_on, payment_method, reference, notes, created_at")
         .eq("company_id", selectedSuperCompany.id)
         .order("paid_on", {ascending:false})
     ]);
@@ -648,17 +660,25 @@ async function loadSubscriptionHistory() {
       x.new_started_at || "-",
       x.new_expires_at || "-"
     ]);
-    const payRows = (p.data || []).map(x => [
-      x.paid_on || "-",
-      Number(x.amount_lkr || 0).toLocaleString("en-LK",{minimumFractionDigits:2}),
-      x.payment_method || "-",
-      x.reference || "-"
-    ]);
+    const payRows = (p.data || []).map(x => {
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = "secondary";
+      action.textContent = "REPRINT";
+      action.onclick = () => downloadSubscriptionInvoice(x);
+      return [
+        x.paid_on || "-",
+        Number(x.amount_lkr || 0).toLocaleString("en-LK",{minimumFractionDigits:2}),
+        x.payment_method || "-",
+        x.reference || "-",
+        action
+      ];
+    });
     historyBox.replaceChildren(histRows.length
       ? superTable(["Changed", "Previous Expiry", "New Start", "New Expiry"], histRows)
       : document.createTextNode("No renewal history recorded yet."));
     paymentBox.replaceChildren(payRows.length
-      ? superTable(["Paid Date", "Amount (LKR)", "Method", "Reference"], payRows)
+      ? superTable(["Paid Date", "Amount (LKR)", "Method", "Reference", "Invoice"], payRows)
       : document.createTextNode("No payments recorded yet."));
   } catch (e) {
     historyBox.textContent = "History unavailable: " + e.message;
@@ -691,35 +711,111 @@ async function recordSubscriptionPayment() {
     msg.textContent = "Payment save failed: " + e.message;
   }
 }
-function downloadSubscriptionInvoice() {
+
+function loadInvoiceBusinessDetails() {
+  const keys = {
+    invoiceBusinessAddress: "guardx_invoice_address",
+    invoiceBusinessPhone: "guardx_invoice_phone",
+    invoiceBusinessEmail: "guardx_invoice_email",
+    invoiceAuthorizedSignatory: "guardx_invoice_signatory"
+  };
+  Object.entries(keys).forEach(([id,key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = localStorage.getItem(key) || "";
+    el.onchange = () => localStorage.setItem(key, el.value.trim());
+  });
+}
+function downloadSubscriptionInvoice(payment) {
   if (!selectedSuperCompany) return;
   if (!window.jspdf?.jsPDF) {
     alert("PDF library is not available. Check your internet connection and try again.");
     return;
   }
-  const amount = Number(document.getElementById("subscriptionPaymentAmount").value || 15000);
-  const paidOn = document.getElementById("subscriptionPaymentDate").value || todayIsoDate();
-  const method = document.getElementById("subscriptionPaymentMethod").value;
-  const reference = document.getElementById("subscriptionPaymentReference").value || "—";
-  const expiry = selectedSuperCompany.subscription_expires_at || "Not set";
-  const doc = new window.jspdf.jsPDF();
-  doc.setFontSize(20); doc.text("GUARDX HR PAYROLL", 18, 22);
-  doc.setFontSize(15); doc.text("SUBSCRIPTION INVOICE", 18, 34);
-  doc.setFontSize(11);
-  doc.text("Company: " + selectedSuperCompany.company_name, 18, 50);
-  doc.text("Company ID: " + selectedSuperCompany.id, 18, 59);
-  doc.text("Invoice Date: " + paidOn, 18, 68);
-  doc.text("Payment Method: " + method, 18, 77);
-  doc.text("Reference: " + reference, 18, 86);
-  doc.text("Subscription Expiry: " + expiry, 18, 95);
-  doc.line(18, 105, 190, 105);
-  doc.text("Annual HR Payroll Subscription", 18, 118);
-  doc.text("LKR " + amount.toLocaleString("en-LK",{minimumFractionDigits:2}), 150, 118);
-  doc.line(18, 128, 190, 128);
-  doc.setFontSize(13); doc.text("Total: LKR " + amount.toLocaleString("en-LK",{minimumFractionDigits:2}), 18, 142);
-  doc.setFontSize(9); doc.text("Generated by GuardX HR Payroll Super Admin", 18, 275);
-  doc.save("GuardX_Subscription_Invoice_" + selectedSuperCompany.company_name.replace(/[^a-z0-9]+/gi,"_") + ".pdf");
+  const makeInvoice = async () => {
+    let savedPayment = payment;
+    if (!savedPayment) {
+      const { data, error } = await db.from("subscription_payments")
+        .select("id, amount_lkr, paid_on, payment_method, reference, notes, created_at")
+        .eq("company_id", selectedSuperCompany.id)
+        .order("paid_on", {ascending:false})
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      savedPayment = data;
+    }
+    if (!savedPayment) {
+      alert("No saved payment found. Save a payment before creating an invoice.");
+      return;
+    }
+    const amount = Number(savedPayment.amount_lkr || 0);
+    const paidOn = savedPayment.paid_on || todayIsoDate();
+    const method = savedPayment.payment_method || "—";
+    const reference = savedPayment.reference || "—";
+    const expiry = selectedSuperCompany.subscription_expires_at || "Not set";
+    const invoiceNo = "GX-" + String(paidOn).slice(0,4) + "-" +
+      String(savedPayment.id || "").replace(/-/g,"").slice(0,8).toUpperCase();
+    const address = localStorage.getItem("guardx_invoice_address") || "";
+    const phone = localStorage.getItem("guardx_invoice_phone") || "";
+    const email = localStorage.getItem("guardx_invoice_email") || "";
+    const signatory = localStorage.getItem("guardx_invoice_signatory") || "Authorized Officer";
+    const doc = new window.jspdf.jsPDF();
+    doc.setDrawColor(20, 120, 95);
+    doc.setLineWidth(1.2);
+    doc.line(18, 16, 192, 16);
+    doc.setTextColor(15, 110, 85);
+    doc.setFont("helvetica","bold");
+    doc.setFontSize(22);
+    doc.text("GUARDX", 18, 29);
+    doc.setTextColor(25, 35, 50);
+    doc.setFontSize(11);
+    doc.text("HR PAYROLL", 18, 37);
+    doc.setFont("helvetica","normal");
+    doc.setFontSize(9);
+    let y = 46;
+    [address, phone ? "Tel: " + phone : "", email].filter(Boolean).forEach(line => {
+      doc.text(line, 18, y); y += 5;
+    });
+    doc.setFont("helvetica","bold");
+    doc.setFontSize(16);
+    doc.text("SUBSCRIPTION INVOICE", 18, y + 8);
+    doc.setFont("helvetica","normal");
+    doc.setFontSize(10);
+    const top = y + 20;
+    doc.text("Invoice No: " + invoiceNo, 18, top);
+    doc.text("Invoice Date: " + paidOn, 18, top + 8);
+    doc.text("Company: " + selectedSuperCompany.company_name, 18, top + 20);
+    doc.text("Company ID: " + selectedSuperCompany.id, 18, top + 28);
+    doc.text("Payment Method: " + method, 18, top + 36);
+    doc.text("Reference: " + reference, 18, top + 44);
+    doc.text("Subscription Expiry: " + expiry, 18, top + 52);
+    const lineY = top + 64;
+    doc.setDrawColor(120,130,140);
+    doc.line(18, lineY, 192, lineY);
+    doc.setFont("helvetica","bold");
+    doc.text("Description", 18, lineY + 10);
+    doc.text("Amount (LKR)", 150, lineY + 10);
+    doc.setFont("helvetica","normal");
+    doc.text("Annual HR Payroll Subscription", 18, lineY + 22);
+    doc.text(amount.toLocaleString("en-LK",{minimumFractionDigits:2}), 150, lineY + 22);
+    doc.line(18, lineY + 30, 192, lineY + 30);
+    doc.setFont("helvetica","bold");
+    doc.setFontSize(13);
+    doc.text("TOTAL: LKR " + amount.toLocaleString("en-LK",{minimumFractionDigits:2}), 18, lineY + 43);
+    doc.setFont("helvetica","normal");
+    doc.setFontSize(9);
+    doc.line(18, 245, 78, 245);
+    doc.text(signatory, 18, 252);
+    doc.text("Authorized Signature", 18, 258);
+    doc.setFontSize(8);
+    doc.text("Generated by GuardX HR Payroll Super Admin", 18, 280);
+    doc.save("GuardX_Invoice_" + invoiceNo + ".pdf");
+  };
+  makeInvoice().catch(e => {
+    msg.textContent = "Invoice generation failed: " + e.message;
+  });
 }
+
 
 async function editSuperEmployee(employee) {
   const updated = {
