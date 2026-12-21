@@ -372,9 +372,17 @@ async function loadAllCompanies() {
       toggle.textContent = company.is_active ? "DEACTIVATE" : "ACTIVATE";
       toggle.onclick = () => setSuperCompanyStatus(company);
       actions.append(view, toggle);
+      const subscriptionState = getSubscriptionState(company.subscription_expires_at);
+      const displayStatus = !company.is_active
+        ? "Deactivated"
+        : subscriptionState === "Expired"
+          ? "Expired"
+          : subscriptionState === "Not configured"
+            ? "No subscription"
+            : "Active";
       return [
         company.company_name,
-        company.is_active ? "Active" : "Inactive",
+        displayStatus,
         company.id,
         actions
       ];
@@ -406,7 +414,10 @@ async function openSuperCompany(company) {
   document.getElementById("superCompanyDetails").classList.remove("hidden");
   document.getElementById("superCompanyTitle").textContent = company.company_name;
   document.getElementById("superCompanySummary").textContent =
-    "Status: " + (company.is_active ? "Active" : "Inactive") + " | Company ID: " + company.id;
+    "Account: " + (company.is_active ? "Enabled" : "Deactivated") +
+    " | Subscription: " + getSubscriptionState(company.subscription_expires_at) +
+    " | Expires: " + (company.subscription_expires_at || "Not set") +
+    " | Company ID: " + company.id;
   document.getElementById("superSubscriptionExpiry").value =
     company.subscription_expires_at ? String(company.subscription_expires_at).slice(0, 10) : "";
   document.getElementById("superSubscriptionActiveDate").textContent =
@@ -483,7 +494,7 @@ async function saveSuperSubscription() {
     document.getElementById("superSubscriptionActiveDate").textContent = "Activation Date: " + startDate;
     document.getElementById("superSubscriptionStatus").textContent = "Subscription status: " + getSubscriptionState(expiry);
     document.getElementById("superCompanySummary").textContent =
-      "Status: " + (selectedSuperCompany.is_active ? "Active" : "Inactive") +
+      "Account: " + (selectedSuperCompany.is_active ? "Enabled" : "Deactivated") +
       " | Subscription: " + getSubscriptionState(expiry) +
       " | Expires: " + expiry + " | Company ID: " + selectedSuperCompany.id;
     msg.textContent = "Subscription saved. Activation: " + startDate + " | Expiry: " + expiry;
