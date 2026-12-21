@@ -158,7 +158,7 @@ button.secondary{background:#e8eff5;color:var(--gx-navy);border:1px solid #d5e0e
 
 <div class="panel">
   <h3>Employee Management</h3>
-<button onclick="loadEmployees()">OPEN EMPLOYEES</button>
+<button class="secondary" onclick="loadEmployees()">REFRESH EMPLOYEES</button>
   <input id="empNo" placeholder="Employee Number">
   <input id="empName" placeholder="Employee Full Name">
   <input id="epfNo" placeholder="EPF Number">
@@ -356,6 +356,7 @@ async function adminLogin() {
       "Welcome, " + company.company_name;
 
     msg.textContent = "Company login successful.";
+    await loadEmployees();
 
   } catch (error) {
     msg.textContent = "LOGIN ERROR: " + error.message;
@@ -968,6 +969,7 @@ async function restoreSession(){
 
     document.getElementById("companyWelcome").textContent=
       "Welcome, "+company.company_name;
+    await loadEmployees();
   }
 }
 
@@ -1234,11 +1236,10 @@ async function uploadAttendance() {
   }
 
   try {
-    const { data: authData } = await db.auth.getUser();
-    if (!authData.user) {
-      msg.textContent = "Please login first.";
-      return;
-    }
+    msg.textContent = "Reading CSV and importing employee details...";
+    const { data: authData, error: authError } = await db.auth.getUser();
+    if (authError) throw authError;
+    if (!authData.user) throw new Error("Please login first.");
 
     const { data: company, error: companyError } = await db
       .from("companies")
@@ -1247,23 +1248,22 @@ async function uploadAttendance() {
       .eq("is_active", true)
       .maybeSingle();
 
-    if (companyError || !company) {
-      msg.textContent = "Company not found.";
-      return;
-    }
+    if (companyError) throw companyError;
+    if (!company) throw new Error("Company not found.");
 
     const { data: employees, error: empError } = await db
       .from("employees")
-      .select("id, employee_no")
+      .select("id, employee_no, full_name, epf_number, nic, phone, designation, joined_date, basic_salary")
       .eq("company_id", company.id);
 
     if (empError) throw empError;
 
     const csv = await file.text();
-
     const lines = csv.replace(/^\uFEFF/, "")
       .split(/\r?\n/)
       .filter(line => line.trim());
+
+    if (lines.length < 2) throw new Error("CSV file has no attendance rows.");
 
     function parseRow(line) {
       return line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
@@ -1279,50 +1279,116 @@ async function uploadAttendance() {
     }
 
     const empCol = findColumn([
-      "employeeno", "employeeid", "userno",
-      "userid", "pin", "enrollno", "badgeid"
+      "employeeno", "employeeid", "userno", "userid",
+      "pin", "enrollno", "badgeid", "employee"
     ]);
     const nameCol = findColumn([
       "employeename", "fullname", "name", "username", "personname"
     ]);
+    const epfCol = findColumn(["epf", "epfno", "epfnumber", "epfnum"]);
+    const nicCol = findColumn(["nic", "nicno", "nicnumber", "nationalid"]);
+    const phoneCol = findColumn(["phone", "phoneno", "phonenumber", "mobile", "mobileno"]);
+    const designationCol = findColumn(["designation", "jobtitle", "position", "post"]);
+    const joinedCol = findColumn(["joineddate", "datejoined", "employmentdate"]);
+    const salaryCol = findColumn(["basicsalary", "salary", "monthlysalary"]);
     const dateCol = findColumn(["date", "attendancedate"]);
     const timeCol = findColumn(["time", "checktime", "datetime", "recordtime"]);
 
     if (empCol < 0 || (dateCol < 0 && timeCol < 0)) {
-      msg.textContent = "CSV columns not recognized. Need Employee ID/No, Date and Time columns.";
-      return;
+      throw new Error("CSV columns not recognized. Need Employee ID/No and Date/Time columns.");
     }
 
-    // Automatically create employees found in the Hikvision report but not yet saved.
-    let employeesCreated = 0;
     const employeeByNo = new Map(
       (employees || []).map(e => [String(e.employee_no).trim(), e])
     );
+    let employeesCreated = 0;
+    let employeesUpdated = 0;
     const parsedRows = [];
+
+    function csvValue(row, col) {
+      return col >= 0 && row[col] !== undefined ? String(row[col]).trim() : "";
+    }
 
     for (let i = 1; i < lines.length; i++) {
       const row = parseRow(lines[i]);
-      const empNo = row[empCol]?.trim();
+      const empNo = csvValue(row, empCol);
       if (!empNo) continue;
 
-      let employee = employeeByNo.get(String(empNo));
+      const profile = {
+        full_name: csvValue(row, nameCol),
+        epf_number: csvValue(row, epfCol),
+        nic: csvValue(row, nicCol),
+        phone: csvValue(row, phoneCol),
+        designation: csvValue(row, designationCol),
+        joined_date: csvValue(row, joinedCol),
+        basic_salary: csvValue(row, salaryCol)
+      };
+
+      let employee = employeeByNo.get(empNo);
+
       if (!employee) {
-        const employeeName = (nameCol >= 0 ? row[nameCol] : "")?.trim() || ("Employee " + empNo);
+        const employeeData = {
+          company_id: company.id,
+          employee_no: empNo,
+          full_name: profile.full_name || ("Employee " + empNo),
+          epf_number: profile.epf_number || null,
+          nic: profile.nic || null,
+          phone: profile.phone || null,
+          designation: profile.designation || null,
+          joined_date: profile.joined_date || null,
+          basic_salary: profile.basic_salary && Number.isFinite(Number(profile.basic_salary))
+            ? Number(profile.basic_salary) : 0
+        };
+
         const { data: newEmployee, error: createError } = await db
           .from("employees")
-          .insert({
-            company_id: company.id,
-            employee_no: empNo,
-            full_name: employeeName,
-            basic_salary: 0
-          })
-          .select("id, employee_no")
+          .insert(employeeData)
+          .select("id, employee_no, full_name, epf_number, nic, phone, designation, joined_date, basic_salary")
           .single();
 
-        if (createError) throw new Error("Could not auto-save employee " + empNo + ": " + createError.message);
-        employee = newEmployee;
-        employeeByNo.set(String(empNo), employee);
-        employeesCreated++;
+        if (createError) {
+          // If another upload created the same employee concurrently, refresh and reuse it.
+          const { data: found, error: retryError } = await db
+            .from("employees")
+            .select("id, employee_no, full_name, epf_number, nic, phone, designation, joined_date, basic_salary")
+            .eq("company_id", company.id)
+            .eq("employee_no", empNo)
+            .maybeSingle();
+          if (retryError || !found) {
+            throw new Error("Could not save employee " + empNo + ": " + createError.message);
+          }
+          employee = found;
+        } else {
+          employee = newEmployee;
+          employeesCreated++;
+        }
+        employeeByNo.set(empNo, employee);
+      } else {
+        // Fill only blank fields. Never overwrite details already maintained in Employee Management.
+        const updates = {};
+        ["full_name", "epf_number", "nic", "phone", "designation", "joined_date"].forEach(field => {
+          if ((!employee[field] || !String(employee[field]).trim()) && profile[field]) {
+            updates[field] = profile[field];
+          }
+        });
+        if ((employee.basic_salary === null || employee.basic_salary === undefined || Number(employee.basic_salary) === 0)
+            && profile.basic_salary && Number.isFinite(Number(profile.basic_salary))) {
+          updates.basic_salary = Number(profile.basic_salary);
+        }
+
+        if (Object.keys(updates).length) {
+          const { data: updatedEmployee, error: updateError } = await db
+            .from("employees")
+            .update(updates)
+            .eq("id", employee.id)
+            .eq("company_id", company.id)
+            .select("id, employee_no, full_name, epf_number, nic, phone, designation, joined_date, basic_salary")
+            .single();
+          if (updateError) throw new Error("Could not update employee " + empNo + ": " + updateError.message);
+          employee = updatedEmployee;
+          employeeByNo.set(empNo, employee);
+          employeesUpdated++;
+        }
       }
 
       parsedRows.push({ row, employee });
@@ -1333,24 +1399,22 @@ async function uploadAttendance() {
     for (const parsed of parsedRows) {
       const row = parsed.row;
       const employee = parsed.employee;
-
       let dateValue, timeValue;
 
       if (dateCol >= 0 && timeCol >= 0) {
-        dateValue = row[dateCol];
-        timeValue = row[timeCol];
+        dateValue = csvValue(row, dateCol);
+        timeValue = csvValue(row, timeCol);
       } else {
-        const dt = row[timeCol >= 0 ? timeCol : dateCol];
-        const parts = dt?.trim().split(/\s+/);
-        dateValue = parts?.[0];
-        timeValue = parts?.[1];
+        const dt = csvValue(row, timeCol >= 0 ? timeCol : dateCol);
+        const parts = dt.split(/\s+/);
+        dateValue = parts[0];
+        timeValue = parts[1];
       }
 
       if (!dateValue || !timeValue) continue;
 
       const date = dateValue.replace(/\//g, "-");
       const key = employee.id + "_" + date;
-
       if (!records[key]) {
         records[key] = {
           employee_id: employee.id,
@@ -1358,19 +1422,14 @@ async function uploadAttendance() {
           times: []
         };
       }
-
       records[key].times.push(timeValue);
     }
 
     let saved = 0;
-
     for (const item of Object.values(records)) {
       item.times.sort();
-
       const checkIn = item.times[0];
-      const checkOut = item.times.length > 1
-        ? item.times[item.times.length - 1]
-        : null;
+      const checkOut = item.times.length > 1 ? item.times[item.times.length - 1] : null;
 
       const { data: existing, error: findError } = await db
         .from("attendance")
@@ -1388,34 +1447,31 @@ async function uploadAttendance() {
       };
 
       if (existing) {
-        const { error } = await db
-          .from("attendance")
-          .update(attendanceData)
-          .eq("id", existing.id);
-
+        const { error } = await db.from("attendance")
+          .update(attendanceData).eq("id", existing.id);
         if (error) throw error;
       } else {
-        const { error } = await db
-          .from("attendance")
-          .insert({
-            company_id: company.id,
-            employee_id: item.employee_id,
-            attendance_date: item.attendance_date,
-            ...attendanceData
-          });
-
+        const { error } = await db.from("attendance").insert({
+          company_id: company.id,
+          employee_id: item.employee_id,
+          attendance_date: item.attendance_date,
+          ...attendanceData
+        });
         if (error) throw error;
       }
-
       saved++;
     }
 
-    msg.textContent = "Import successful! New employees saved: " + employeesCreated +
+    // Refresh the visible Employee List and employee selector immediately after import.
+    await loadEmployees();
+
+    msg.textContent = "CSV import successful! New employees: " + employeesCreated +
+      " | Existing employee profiles completed: " + employeesUpdated +
       " | Attendance records imported: " + saved +
-      ". Enter Basic Salary later in Employee Management.";
+      ". Review Employee List for any details not included in the CSV.";
 
   } catch (error) {
-    msg.textContent = "Attendance Error: " + error.message;
+    msg.textContent = "Attendance / Employee Import Error: " + error.message;
   }
 }
 
