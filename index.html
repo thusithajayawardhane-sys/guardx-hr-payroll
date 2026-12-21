@@ -1382,6 +1382,7 @@ async function uploadAttendance() {
       if (findError) throw findError;
 
       const attendanceData = {
+        company_id: company.id,
         check_in: checkIn,
         check_out: checkOut
       };
@@ -1397,6 +1398,7 @@ async function uploadAttendance() {
         const { error } = await db
           .from("attendance")
           .insert({
+            company_id: company.id,
             employee_id: item.employee_id,
             attendance_date: item.attendance_date,
             ...attendanceData
@@ -1422,7 +1424,6 @@ async function saveManualAttendance() {
   const date = document.getElementById("manualDate").value;
   const checkIn = document.getElementById("manualCheckIn").value;
   const checkOut = document.getElementById("manualCheckOut").value;
-
   const result = document.getElementById("manualAttendanceResult");
 
   if (!employeeId || !date || !checkIn) {
@@ -1431,16 +1432,40 @@ async function saveManualAttendance() {
   }
 
   try {
+    // Resolve the signed-in company first; RLS subscription rules remain enforced.
+    const { data: authData, error: authError } = await db.auth.getUser();
+    if (authError || !authData.user) throw new Error("Please login first.");
+
+    const { data: company, error: companyError } = await db
+      .from("companies")
+      .select("id")
+      .eq("auth_user_id", authData.user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (companyError) throw companyError;
+    if (!company) throw new Error("Active company not found.");
+
+    // Confirm that the selected employee belongs to this company.
+    const { data: employee, error: employeeError } = await db
+      .from("employees")
+      .select("id")
+      .eq("id", employeeId)
+      .eq("company_id", company.id)
+      .maybeSingle();
+    if (employeeError) throw employeeError;
+    if (!employee) throw new Error("Selected employee does not belong to this company.");
+
     const { data: existing, error: findError } = await db
       .from("attendance")
       .select("id")
+      .eq("company_id", company.id)
       .eq("employee_id", employeeId)
       .eq("attendance_date", date)
       .maybeSingle();
-
     if (findError) throw findError;
 
     const attendanceData = {
+      company_id: company.id,
       employee_id: employeeId,
       attendance_date: date,
       check_in: checkIn,
@@ -1448,26 +1473,22 @@ async function saveManualAttendance() {
     };
 
     let error;
-
     if (existing) {
-      ({ error } = await db
-        .from("attendance")
+      ({ error } = await db.from("attendance")
         .update(attendanceData)
-        .eq("id", existing.id));
+        .eq("id", existing.id)
+        .eq("company_id", company.id));
     } else {
-      ({ error } = await db
-        .from("attendance")
-        .insert(attendanceData));
+      ({ error } = await db.from("attendance").insert(attendanceData));
     }
-
     if (error) throw error;
 
     result.textContent = "Attendance Saved Successfully!";
-
   } catch (error) {
     result.textContent = "Error: " + error.message;
   }
-}let payrollRows = [];
+}
+let payrollRows = [];
 
 function attendanceHours(checkIn, checkOut) {
   if (!checkIn || !checkOut) return 0;
